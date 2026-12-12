@@ -1,12 +1,15 @@
 """Pydantic schemas for topics, subtopics, and topic extraction."""
 
-from typing import Literal
+from typing import TYPE_CHECKING, Literal
 
 from pydantic import BaseModel, ConfigDict, Field, field_validator
 
 from app.models.base import ensure_utc
 from app.models.topic import Topic
 from app.schemas.material import AllowedLanguage, UTCDatetime
+
+if TYPE_CHECKING:
+    from app.services.progress_tracking import TopicAttemptStats
 
 AllowedTopicStatus = Literal["mastered", "developing", "needs_practice", "not_tested"]
 
@@ -69,8 +72,13 @@ class TopicResponse(BaseModel):
     updated_at: UTCDatetime
 
     @classmethod
-    def from_orm_topic(cls, topic: Topic, language: str = "en") -> "TopicResponse":
-        """Build a language-aware TopicResponse from an ORM Topic instance."""
+    def from_orm_topic(
+        cls,
+        topic: Topic,
+        language: str = "en",
+        stats: "TopicAttemptStats | None" = None,
+    ) -> "TopicResponse":
+        """Build a language-aware TopicResponse from an ORM Topic and attempt stats."""
         lang = language.strip().lower() if language else "en"
         if lang == "hi":
             resolved_explanation = topic.explanation_hi or topic.explanation_en or topic.summary
@@ -78,7 +86,20 @@ class TopicResponse(BaseModel):
             resolved_explanation = topic.explanation_en or topic.summary or topic.explanation_hi
 
         material_title = topic.material.title if getattr(topic, "material", None) is not None else None
-        is_untested = topic.status == "not_tested"
+        has_attempts = stats is not None and stats.attempts_count > 0
+
+        if not has_attempts:
+            resolved_status = "not_tested"
+            resolved_mastery = None
+            attempts_count = None
+            last_score = None
+            last_practiced_at = None
+        else:
+            resolved_status = topic.status
+            resolved_mastery = round(float(topic.mastery_score), 2)
+            attempts_count = stats.attempts_count
+            last_score = stats.last_score
+            last_practiced_at = ensure_utc(stats.last_practiced_at)
 
         return cls(
             id=topic.id,
@@ -95,13 +116,13 @@ class TopicResponse(BaseModel):
             source_page_end=topic.source_page_end,
             source_pages=_format_source_pages(topic.source_page_start, topic.source_page_end),
             source_chunk_ids=list(topic.source_chunk_ids or []),
-            mastery_score=None if is_untested else topic.mastery_score,
-            status=topic.status,  # type: ignore[arg-type]
+            mastery_score=resolved_mastery,
+            status=resolved_status,  # type: ignore[arg-type]
             order_index=topic.order_index,
             subtopics=[SubtopicResponse.model_validate(sub) for sub in topic.subtopics],
-            last_score=None,
-            attempts_count=None,
-            last_practiced_at=None,
+            last_score=last_score,
+            attempts_count=attempts_count,
+            last_practiced_at=last_practiced_at,  # type: ignore[arg-type]
             created_at=ensure_utc(topic.created_at),  # type: ignore[arg-type]
             updated_at=ensure_utc(topic.updated_at),  # type: ignore[arg-type]
         )

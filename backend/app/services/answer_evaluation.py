@@ -10,6 +10,7 @@ from sqlalchemy.orm import Session, joinedload
 from app.models.material import MaterialChunk, StudyMaterial
 from app.models.practice import PracticeAttempt, PracticeQuestion
 from app.services.gemini_client import generate_structured_json
+from app.services.progress_tracking import recalculate_topic_progress
 from app.services.retrieval import search_material_chunks
 from app.services.topic_extraction import (
     MAX_CONTEXT_CHARS,
@@ -361,9 +362,20 @@ def evaluate_practice_answer(
         language=language,
     )
 
-    db.add(attempt)
-    db.commit()
-    db.refresh(attempt)
+    try:
+        db.add(attempt)
+        db.flush()
+        if effective_topic_id is not None:
+            recalculate_topic_progress(
+                db,
+                topic_id=effective_topic_id,
+                latest_attempt=attempt,
+            )
+        db.commit()
+        db.refresh(attempt)
+    except Exception:
+        db.rollback()
+        raise
 
     return AnswerEvaluationResult(
         attempt=attempt,

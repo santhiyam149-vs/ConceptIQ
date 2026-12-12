@@ -1,5 +1,6 @@
 """Pydantic schemas package."""
 
+from app.schemas.dashboard import DashboardResponse, DashboardTopicItem
 from app.schemas.health import HealthResponse
 from app.schemas.material import (
     MaterialChunkResponse,
@@ -29,6 +30,8 @@ from app.schemas.topic import (
 )
 
 __all__ = [
+    "DashboardResponse",
+    "DashboardTopicItem",
     "HealthResponse",
     "MaterialChunkResponse",
     "MaterialDeleteResponse",

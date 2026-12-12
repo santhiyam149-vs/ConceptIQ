@@ -13,6 +13,7 @@ from app.schemas.topic import (
     TopicResponse,
 )
 from app.services.gemini_client import GeminiServiceError
+from app.services.progress_tracking import get_topic_attempt_stats
 from app.services.topic_extraction import TopicExtractionError, extract_topics_for_material
 
 router = APIRouter(prefix="/topics", tags=["Topics"])
@@ -116,7 +117,15 @@ def list_topics(
 
     stmt = stmt.order_by(Topic.order_index.asc(), Topic.created_at.asc())
     topics = list(db.scalars(stmt).all())
-    items = [TopicResponse.from_orm_topic(topic, language=resolved_lang) for topic in topics]
+    stats_map = get_topic_attempt_stats(db, [topic.id for topic in topics])
+    items = [
+        TopicResponse.from_orm_topic(
+            topic,
+            language=resolved_lang,
+            stats=stats_map.get(topic.id),
+        )
+        for topic in topics
+    ]
     return TopicListResponse(items=items, total=len(items))
 
 
@@ -145,4 +154,9 @@ def get_topic_detail(
             detail="Topic not found.",
         )
 
-    return TopicResponse.from_orm_topic(topic, language=resolved_lang)
+    stats_map = get_topic_attempt_stats(db, [topic.id])
+    return TopicResponse.from_orm_topic(
+        topic,
+        language=resolved_lang,
+        stats=stats_map.get(topic.id),
+    )

@@ -1,0 +1,36 @@
+"""Pydantic schemas for the GET /api/v1/dashboard endpoint."""
+
+from pydantic import BaseModel, Field
+
+from app.schemas.material import MaterialResponse, UTCDatetime
+from app.schemas.topic import AllowedTopicStatus
+
+
+class DashboardTopicItem(BaseModel):
+    """Topic entry formatted for dashboard Continue Learning and Needs Practice panels."""
+
+    id: str
+    topic_id: str
+    name: str
+    topic_name: str
+    material_id: str
+    material_title: str | None = None
+    mastery_score: float | None = None
+    status: AllowedTopicStatus
+    attempts_count: int | None = None
+    last_score: float | None = None
+    last_practiced_at: UTCDatetime | None = None
+    reason: str | None = None
+
+
+class DashboardResponse(BaseModel):
+    """Dashboard summary matching frontend/js/dashboard.js contract."""
+
+    topics_explored: int
+    questions_answered: int
+    weak_topics_count: int
+    weak_topics: list[DashboardTopicItem] = Field(default_factory=list)
+    recent_topics: list[DashboardTopicItem] = Field(default_factory=list)
+    recent_materials: list[MaterialResponse] = Field(default_factory=list)
+    revisions_due_count: int = 0
+    revision_reminders: list[dict] = Field(default_factory=list)
