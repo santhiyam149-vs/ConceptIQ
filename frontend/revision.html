@@ -1,0 +1,164 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0">
+  <title>Revision Planner — ConceptIQ</title>
+  <link rel="stylesheet" href="style.css">
+</head>
+<body>
+  <div class="app-shell topics-shell practice-shell">
+    <div id="sidebar-backdrop" class="sidebar-backdrop"></div>
+
+    <aside class="sidebar" aria-label="Workspace navigation">
+      <a href="dashboard.html" class="brand">
+        <span class="brand-mark" aria-hidden="true">
+          <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round" stroke-linejoin="round">
+            <path d="M12 3l1.9 5.1L19 10l-5.1 1.9L12 17l-1.9-5.1L5 10l5.1-1.9L12 3z"/>
+          </svg>
+        </span>
+        <span class="brand-name">ConceptIQ</span>
+      </a>
+
+      <div class="sidebar-label">Workspace</div>
+      <nav class="sidebar-nav">
+        <a class="nav-link" href="dashboard.html"><span class="nav-emoji">🏠</span> My Learning</a>
+        <a class="nav-link" href="upload.html"><span class="nav-emoji">📚</span> My Library</a>
+        <a class="nav-link" href="topics.html"><span class="nav-emoji">🧠</span> Concept Map</a>
+        <a class="nav-link" href="quiz.html"><span class="nav-emoji">✍️</span> Practice Lab</a>
+        <a class="nav-link active" href="revision.html"><span class="nav-emoji">📅</span> Revision Planner</a>
+        <a class="nav-link" href="ask.html"><span class="nav-emoji">💬</span> Ask Your Notes</a>
+        <a class="nav-link" href="history.html"><span class="nav-emoji">🕘</span> My Learning Journey</a>
+      </nav>
+
+      <div class="sidebar-footer">
+        <a href="index.html" class="nav-link text-sm"><span class="nav-emoji">🌱</span> About ConceptIQ</a>
+      </div>
+    </aside>
+
+    <div class="main-column">
+      <header class="topbar">
+        <div class="topbar-left">
+          <button id="menu-toggle" class="menu-toggle" type="button" aria-label="Toggle navigation" aria-expanded="false">
+            <svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M3 6h18"/><path d="M3 12h18"/><path d="M3 18h18"/></svg>
+          </button>
+          <span style="font-weight:700; font-size:15px;">ConceptIQ</span>
+        </div>
+        <div class="topbar-actions">
+          <div class="lang-pill" role="group" aria-label="Learning content language selector">
+            <button type="button" class="lang-btn" data-lang-choice="en">EN</button>
+            <button type="button" class="lang-btn" data-lang-choice="hi">HI</button>
+          </div>
+          <a id="revision-practice-shortcut" href="quiz.html" class="btn btn-primary btn-sm">✍️ Practice Lab</a>
+        </div>
+      </header>
+
+      <main class="page-content">
+        <div class="page-header" style="margin-bottom:18px;">
+          <div>
+            <h1 class="page-title" style="color:#173D35;">📅 Revision Planner</h1>
+            <p class="page-subtitle">Track scheduled, due, and overdue topic revisions on your calendar.</p>
+          </div>
+          <div style="min-width:210px;">
+            <label for="revision-material-filter" class="sr-only">Filter by study material</label>
+            <select id="revision-material-filter" class="select">
+              <option value="all">All study materials</option>
+            </select>
+          </div>
+        </div>
+
+        <!-- 4 Compact Clickable Summary Filters -->
+        <section class="grid-4" style="margin-bottom:16px;" aria-label="Revision summary filters">
+          <button type="button" class="card stat-card rev-filter-card" data-rev-filter="due_today" aria-pressed="false">
+            <div class="stat-card-top" style="width:100%;">
+              <span class="badge badge-rev-due">Due Today</span>
+              <span id="rev-count-due" class="stat-value">0</span>
+            </div>
+            <span class="rev-filter-hint">Click to filter due today</span>
+          </button>
+          <button type="button" class="card stat-card rev-filter-card" data-rev-filter="scheduled" aria-pressed="false">
+            <div class="stat-card-top" style="width:100%;">
+              <span class="badge badge-rev-scheduled">Upcoming</span>
+              <span id="rev-count-upcoming" class="stat-value">0</span>
+            </div>
+            <span class="rev-filter-hint">Click to filter upcoming</span>
+          </button>
+          <button type="button" class="card stat-card rev-filter-card" data-rev-filter="overdue" aria-pressed="false">
+            <div class="stat-card-top" style="width:100%;">
+              <span class="badge badge-rev-overdue">Overdue</span>
+              <span id="rev-count-overdue" class="stat-value">0</span>
+            </div>
+            <span class="rev-filter-hint">Click to filter overdue</span>
+          </button>
+          <button type="button" class="card stat-card rev-filter-card" data-rev-filter="completed" aria-pressed="false">
+            <div class="stat-card-top" style="width:100%;">
+              <span class="badge badge-rev-completed">Completed</span>
+              <span id="rev-count-completed" class="stat-value">0</span>
+            </div>
+            <span class="rev-filter-hint">Click to filter completed</span>
+          </button>
+        </section>
+
+        <!-- Active Filter Bar -->
+        <div id="rev-active-filter-bar" class="hidden" style="display:flex; justify-content:space-between; align-items:center; gap:10px; flex-wrap:wrap; margin-bottom:16px; padding:10px 14px; border-radius:10px; background:#FFFFFF; border:1px solid var(--border);">
+          <div id="rev-active-filter-label" class="text-xs" style="font-weight:700; color:#173D35;"></div>
+          <button type="button" id="rev-clear-filter-btn" class="btn btn-secondary btn-sm">Show all statuses</button>
+        </div>
+
+        <!-- Calendar + Selected Date Revision Panel -->
+        <section class="grid-split">
+          <!-- Main Calendar -->
+          <div class="card">
+            <div class="cal-toolbar">
+              <div class="cal-nav-group">
+                <button type="button" id="cal-prev-btn" class="btn btn-secondary btn-sm" aria-label="Previous month">‹</button>
+                <h2 id="cal-month-label" class="cal-month-title">Month Year</h2>
+                <button type="button" id="cal-next-btn" class="btn btn-secondary btn-sm" aria-label="Next month">›</button>
+              </div>
+              <button type="button" id="cal-today-btn" class="btn btn-soft btn-sm">Today</button>
+            </div>
+
+            <div class="cal-weekdays" aria-hidden="true">
+              <div class="cal-weekday">Mon</div>
+              <div class="cal-weekday">Tue</div>
+              <div class="cal-weekday">Wed</div>
+              <div class="cal-weekday">Thu</div>
+              <div class="cal-weekday">Fri</div>
+              <div class="cal-weekday">Sat</div>
+              <div class="cal-weekday">Sun</div>
+            </div>
+
+            <div id="cal-grid" class="cal-grid" role="grid" aria-label="Monthly revision calendar"></div>
+
+            <div class="cal-legend" aria-label="Revision status legend">
+              <span class="cal-legend-item"><span class="cal-dot cal-dot-scheduled"></span> Scheduled</span>
+              <span class="cal-legend-item"><span class="cal-dot cal-dot-due"></span> Due today</span>
+              <span class="cal-legend-item"><span class="cal-dot cal-dot-overdue"></span> Overdue</span>
+              <span class="cal-legend-item"><span class="cal-dot cal-dot-completed"></span> Completed</span>
+            </div>
+          </div>
+
+          <!-- Selected-Date Revision Panel -->
+          <aside class="card" aria-live="polite">
+            <div style="display:flex; justify-content:space-between; align-items:center; gap:10px; flex-wrap:wrap; margin-bottom:14px;">
+              <div>
+                <div class="eyebrow" style="margin-bottom:2px;">Selected Date</div>
+                <h2 id="selected-date-title" style="font-size:18px;">Today</h2>
+              </div>
+              <span id="selected-date-count" class="badge badge-neutral">0 revisions</span>
+            </div>
+
+            <div id="rev-confirmation-banner" class="hidden" style="margin-bottom:12px;"></div>
+            <div id="rev-matching-dates" class="hidden" style="margin-bottom:12px;"></div>
+            <div id="selected-date-list"></div>
+          </aside>
+        </section>
+      </main>
+    </div>
+  </div>
+
+  <script src="js/api.js"></script>
+  <script src="js/ui.js"></script>
+  <script src="js/revision.js"></script>
+</body>
+</html>

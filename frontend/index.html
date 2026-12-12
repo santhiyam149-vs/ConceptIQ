@@ -1,0 +1,248 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0">
+  <title>ConceptIQ — Make Learning Click.</title>
+  <link rel="stylesheet" href="style.css">
+</head>
+<body class="landing-body">
+  <!-- 1. Navbar -->
+  <header class="landing-nav">
+    <div class="landing-container landing-nav-inner">
+      <a href="index.html" class="brand" style="margin-bottom:0;">
+        <span class="brand-mark" aria-hidden="true">
+          <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round" stroke-linejoin="round">
+            <path d="M12 3l1.9 5.1L19 10l-5.1 1.9L12 17l-1.9-5.1L5 10l5.1-1.9L12 3z"/>
+          </svg>
+        </span>
+        <span class="brand-name">ConceptIQ</span>
+      </a>
+    </div>
+  </header>
+
+  <main>
+    <!-- 2. Hero Section -->
+    <section class="landing-container landing-hero">
+      <div>
+        <span class="landing-hero-badge">✨ Your smarter learning space</span>
+        <h1>
+          Make <span class="hero-hl-green">Learning</span> <span class="hero-hl-orange">Click.</span>
+        </h1>
+        <p class="landing-hero-copy">
+          Turn your notes into concepts, practice and progress.
+        </p>
+        <div class="landing-cta-row">
+          <a href="upload.html" class="btn btn-primary btn-lg">🚀 Get Started</a>
+        </div>
+      </div>
+
+      <!-- Floating Learning UI Composition -->
+      <div class="hero-collage" aria-label="Interactive ConceptIQ learning preview">
+        <div class="hero-blob-green" aria-hidden="true"></div>
+        <div class="hero-blob-orange" aria-hidden="true"></div>
+
+        <!-- Floating Card 1: Practice Lab -->
+        <a href="quiz.html" class="hero-float-card hero-float-practice">
+          <div style="display:flex; align-items:center; gap:10px;">
+            <span class="icon-box icon-box-orange" style="width:34px; height:34px; font-size:16px;">✍️</span>
+            <div>
+              <div style="font-weight:700; font-size:13.5px;">Practice Lab</div>
+              <div class="text-xs muted">Explain &amp; check gaps</div>
+            </div>
+          </div>
+        </a>
+
+        <!-- Central Board: My Library + Concept Map -->
+        <div class="hero-board-main">
+          <div style="display:flex; justify-content:space-between; align-items:center; margin-bottom:14px;">
+            <span style="font-weight:800; font-size:15px;">ConceptIQ Workspace</span>
+            <span class="badge badge-green">EN · हिन्दी</span>
+          </div>
+
+          <a href="upload.html" class="card card-green-tint" style="padding:12px 14px; box-shadow:none; display:flex; align-items:center; justify-content:space-between; gap:10px; margin-bottom:12px;">
+            <div style="display:flex; align-items:center; gap:10px;">
+              <span class="icon-box icon-box-green" style="background:#FFFFFF; width:34px; height:34px; font-size:16px;">📚</span>
+              <div>
+                <div style="font-weight:700; font-size:13.5px;">My Library</div>
+                <div class="text-xs muted">Upload PDF or paste notes</div>
+              </div>
+            </div>
+            <span class="badge badge-green">Ready</span>
+          </a>
+
+          <a href="topics.html" class="card" style="padding:13px 14px; box-shadow:none; background:var(--bg); display:block;">
+            <div style="display:flex; align-items:center; justify-content:space-between; margin-bottom:10px;">
+              <span style="font-weight:700; font-size:13.5px;">🧠 Concept Map</span>
+              <span class="text-xs" style="color:var(--green); font-weight:700;">Map view</span>
+            </div>
+            <div style="display:flex; gap:6px; flex-wrap:wrap;">
+              <span class="badge badge-green">Mastered</span>
+              <span class="badge badge-orange">Needs Practice</span>
+              <span class="badge badge-neutral">Developing</span>
+            </div>
+          </a>
+        </div>
+
+        <!-- Floating Card 2: Revision Planner -->
+        <a href="revision.html" class="hero-float-card hero-float-revision">
+          <div style="display:flex; align-items:center; gap:10px;">
+            <span class="icon-box icon-box-green" style="width:34px; height:34px; font-size:16px;">📅</span>
+            <div>
+              <div style="font-weight:700; font-size:13.5px;">Revision Planner</div>
+              <div style="display:flex; align-items:center; gap:6px; margin-top:4px;">
+                <span class="cal-dot cal-dot-scheduled"></span>
+                <span class="cal-dot cal-dot-due"></span>
+                <span class="cal-dot cal-dot-completed"></span>
+                <span class="text-xs muted">Calendar planner</span>
+              </div>
+            </div>
+          </div>
+        </a>
+
+        <!-- Floating Card 3: My Learning -->
+        <a href="dashboard.html" class="hero-float-card hero-float-progress">
+          <div style="display:flex; align-items:center; justify-content:space-between; margin-bottom:8px;">
+            <span style="font-weight:700; font-size:13px;">🏠 My Learning</span>
+          </div>
+          <div class="progress-track" style="height:8px; margin-bottom:6px;">
+            <div class="progress-fill" style="width:72%;"></div>
+          </div>
+          <div class="progress-track" style="height:8px;">
+            <div class="progress-fill progress-fill-orange" style="width:48%;"></div>
+          </div>
+        </a>
+      </div>
+    </section>
+
+    <!-- 3. Five AI Innovations Showcase -->
+    <section id="innovations" class="landing-section">
+      <div class="landing-container">
+        <div class="landing-section-head">
+          <span class="eyebrow">Five AI Innovations</span>
+          <h2>Smarter tools built around your notes</h2>
+        </div>
+
+        <!-- Varied Bento Row 1 -->
+        <div class="bento-top-row">
+          <article class="card card-interactive bento-card-green">
+            <div style="display:flex; align-items:center; gap:10px; margin-bottom:8px;">
+              <span class="icon-box icon-box-green" style="background:#FFFFFF;">🧠</span>
+              <h3 style="font-size:18px;">Concept Mastery Map</h3>
+            </div>
+            <p class="text-sm muted">Visualizes every topic from your notes by real understanding status.</p>
+            <div class="bento-visual-strip" aria-hidden="true">
+              <span class="badge badge-green">🟢 Mastered</span>
+              <span class="badge badge-orange">🟠 Needs Practice</span>
+              <span class="badge badge-neutral">⚪ Not Tested</span>
+            </div>
+          </article>
+
+          <article class="card card-interactive bento-card-orange">
+            <div style="display:flex; align-items:center; gap:10px; margin-bottom:8px;">
+              <span class="icon-box icon-box-orange" style="background:#FFFFFF;">🎯</span>
+              <h3 style="font-size:18px;">Adaptive Question Engine</h3>
+            </div>
+            <p class="text-sm muted">Adjusts question depth automatically to match how well you know a topic.</p>
+            <div class="bento-visual-strip" aria-hidden="true">
+              <span class="badge badge-neutral">Foundational</span>
+              <span style="color:var(--orange); font-weight:700;">→</span>
+              <span class="badge badge-orange">Adaptive</span>
+            </div>
+          </article>
+        </div>
+
+        <!-- Varied Bento Row 2 -->
+        <div class="bento-bottom-row">
+          <article class="card card-interactive" style="border-color:var(--orange-border);">
+            <div class="icon-box icon-box-orange" style="margin-bottom:12px;">🔍</div>
+            <h3 style="font-size:17px; margin-bottom:6px;">Misconception Detector</h3>
+            <p class="text-sm muted">Pinpoints missing points and explains why an answer went off track.</p>
+          </article>
+
+          <article class="card card-interactive">
+            <div class="icon-box icon-box-green" style="margin-bottom:12px;">📅</div>
+            <h3 style="font-size:17px; margin-bottom:6px;">Smart Revision Scheduler</h3>
+            <p class="text-sm muted">Places due, upcoming, and overdue topics onto your revision calendar.</p>
+          </article>
+
+          <article class="card card-interactive card-green-tint">
+            <div class="icon-box icon-box-green" style="background:#FFFFFF; margin-bottom:12px;">🌐</div>
+            <h3 style="font-size:17px; margin-bottom:6px;">English &amp; Hindi Learning</h3>
+            <p class="text-sm muted">Switch concepts, practice prompts, and note answers between English and Hindi.</p>
+          </article>
+        </div>
+      </div>
+    </section>
+
+    <!-- 4. Your Learning Journey (Compact 4-Step Visual Only) -->
+    <section id="journey" class="landing-section" style="padding-top:24px; padding-bottom:36px;">
+      <div class="landing-container">
+        <div class="journey-panel">
+          <div style="text-align:center;">
+            <h2 style="font-size:24px;">Your Learning Journey</h2>
+          </div>
+
+          <div class="journey-track">
+            <a href="upload.html" class="journey-step journey-step-green">
+              <span style="font-size:24px;">📚</span>
+              <span style="font-weight:700; font-size:14px;">Add Notes</span>
+            </a>
+            <span class="journey-arrow" aria-hidden="true">→</span>
+            <a href="topics.html" class="journey-step">
+              <span style="font-size:24px;">🧠</span>
+              <span style="font-weight:700; font-size:14px;">Understand</span>
+            </a>
+            <span class="journey-arrow" aria-hidden="true">→</span>
+            <a href="quiz.html" class="journey-step journey-step-orange">
+              <span style="font-size:24px;">✍️</span>
+              <span style="font-weight:700; font-size:14px;">Practise</span>
+            </a>
+            <span class="journey-arrow" aria-hidden="true">→</span>
+            <a href="revision.html" class="journey-step journey-step-green">
+              <span style="font-size:24px;">🎯</span>
+              <span style="font-weight:700; font-size:14px;">Improve</span>
+            </a>
+          </div>
+        </div>
+      </div>
+    </section>
+
+    <!-- 5. Final Heading -->
+    <section class="landing-section" style="padding-top:20px;">
+      <div class="landing-container">
+        <div class="final-cta-card">
+          <h2 style="font-size:clamp(26px, 3.2vw, 34px);">Ready to understand better?</h2>
+        </div>
+      </div>
+    </section>
+  </main>
+
+  <!-- 6. Clean Footer -->
+  <footer class="landing-footer">
+    <div class="landing-container" style="display:flex; justify-content:space-between; align-items:center; gap:20px; flex-wrap:wrap;">
+      <a href="index.html" class="brand" style="margin-bottom:0;">
+        <span class="brand-mark" aria-hidden="true">
+          <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round" stroke-linejoin="round">
+            <path d="M12 3l1.9 5.1L19 10l-5.1 1.9L12 17l-1.9-5.1L5 10l5.1-1.9L12 3z"/>
+          </svg>
+        </span>
+        <div>
+          <span class="brand-name" style="display:block; line-height:1.1;">ConceptIQ</span>
+          <span class="text-xs muted">Learn Concepts. Test Understanding. Master Knowledge.</span>
+        </div>
+      </a>
+
+      <nav aria-label="Workspace links" style="display:flex; gap:16px; flex-wrap:wrap;" class="text-sm muted">
+        <a href="dashboard.html">My Learning</a>
+        <a href="upload.html">My Library</a>
+        <a href="topics.html">Concept Map</a>
+        <a href="quiz.html">Practice Lab</a>
+        <a href="revision.html">Revision Planner</a>
+        <a href="ask.html">Ask Your Notes</a>
+        <a href="history.html">My Learning Journey</a>
+      </nav>
+    </div>
+  </footer>
+</body>
+</html>

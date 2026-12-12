@@ -1,0 +1,137 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0">
+  <title>My Learning — ConceptIQ</title>
+  <link rel="stylesheet" href="style.css">
+</head>
+<body>
+  <div class="app-shell">
+    <div id="sidebar-backdrop" class="sidebar-backdrop"></div>
+
+    <aside class="sidebar" aria-label="Workspace navigation">
+      <a href="dashboard.html" class="brand">
+        <span class="brand-mark" aria-hidden="true">
+          <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round" stroke-linejoin="round">
+            <path d="M12 3l1.9 5.1L19 10l-5.1 1.9L12 17l-1.9-5.1L5 10l5.1-1.9L12 3z"/>
+          </svg>
+        </span>
+        <span class="brand-name">ConceptIQ</span>
+      </a>
+
+      <div class="sidebar-label">Workspace</div>
+      <nav class="sidebar-nav">
+        <a class="nav-link active" href="dashboard.html"><span class="nav-emoji">🏠</span> My Learning</a>
+        <a class="nav-link" href="upload.html"><span class="nav-emoji">📚</span> My Library</a>
+        <a class="nav-link" href="topics.html"><span class="nav-emoji">🧠</span> Concept Map</a>
+        <a class="nav-link" href="quiz.html"><span class="nav-emoji">✍️</span> Practice Lab</a>
+        <a class="nav-link" href="revision.html"><span class="nav-emoji">📅</span> Revision Planner</a>
+        <a class="nav-link" href="ask.html"><span class="nav-emoji">💬</span> Ask Your Notes</a>
+        <a class="nav-link" href="history.html"><span class="nav-emoji">🕘</span> My Learning Journey</a>
+      </nav>
+
+      <div class="sidebar-footer">
+        <a href="index.html" class="nav-link text-sm"><span class="nav-emoji">🌱</span> About ConceptIQ</a>
+      </div>
+    </aside>
+
+    <div class="main-column">
+      <header class="topbar">
+        <div class="topbar-left">
+          <button id="menu-toggle" class="menu-toggle" type="button" aria-label="Toggle navigation" aria-expanded="false">
+            <svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M3 6h18"/><path d="M3 12h18"/><path d="M3 18h18"/></svg>
+          </button>
+          <span style="font-weight:700; font-size:15px;">ConceptIQ</span>
+        </div>
+        <div class="topbar-actions">
+          <div class="lang-pill" role="group" aria-label="Language selector">
+            <button type="button" class="lang-btn" data-lang-choice="en">EN</button>
+            <button type="button" class="lang-btn" data-lang-choice="hi">HI</button>
+          </div>
+        </div>
+      </header>
+
+      <main class="page-content">
+        <section style="margin-bottom:20px;">
+          <h1 class="page-title" style="font-size:24px;">🏠 My Learning</h1>
+          <p class="page-subtitle">Ready to make progress today?</p>
+        </section>
+
+        <!-- Learning Progress: 4 Dark Compact Statistic Cards -->
+        <section style="margin-bottom:22px;" aria-label="Learning Progress">
+          <h2 class="dash-section-title">Learning Progress</h2>
+          <div class="grid-4">
+            <div class="card stat-card dash-stat-dark dash-stat-teal">
+              <div class="stat-card-top">
+                <span class="dash-stat-icon" aria-hidden="true">🧠</span>
+                <span id="stat-topics-explored" class="stat-value">—</span>
+              </div>
+              <div class="stat-label">Topics Explored</div>
+            </div>
+
+            <div class="card stat-card dash-stat-dark dash-stat-orange">
+              <div class="stat-card-top">
+                <span class="dash-stat-icon" aria-hidden="true">✍️</span>
+                <span id="stat-questions-answered" class="stat-value">—</span>
+              </div>
+              <div class="stat-label">Questions Answered</div>
+            </div>
+
+            <div class="card stat-card dash-stat-dark dash-stat-purple">
+              <div class="stat-card-top">
+                <span class="dash-stat-icon" aria-hidden="true">🎯</span>
+                <span id="stat-weak-topics" class="stat-value">—</span>
+              </div>
+              <div class="stat-label">Needs Practice</div>
+            </div>
+
+            <div class="card stat-card dash-stat-dark dash-stat-green">
+              <div class="stat-card-top">
+                <span class="dash-stat-icon" aria-hidden="true">📅</span>
+                <span id="stat-revisions-due" class="stat-value">—</span>
+              </div>
+              <div class="stat-label">Revisions Due</div>
+            </div>
+          </div>
+        </section>
+
+        <!-- Continue Learning -->
+        <section class="card" style="margin-bottom:20px;">
+          <div style="display:flex; justify-content:space-between; align-items:center; gap:10px; margin-bottom:12px;">
+            <h2 class="dash-section-title" style="margin-bottom:0;">Continue Learning</h2>
+            <a href="topics.html" class="text-xs" style="color:var(--green); font-weight:700;">Concept Map →</a>
+          </div>
+          <div id="dashboard-continue"></div>
+        </section>
+
+        <!-- Today's Focus + Recent Materials -->
+        <section class="grid-split">
+          <div class="card">
+            <div style="display:flex; justify-content:space-between; align-items:center; gap:12px; flex-wrap:wrap; margin-bottom:14px;">
+              <h2 class="dash-section-title" style="margin-bottom:0;">Today's Focus</h2>
+              <div class="tabs" role="tablist" aria-label="Today's focus view">
+                <button type="button" id="focus-tab-revision" class="tab-btn active" role="tab" aria-selected="true">📅 Due for Revision</button>
+                <button type="button" id="focus-tab-practice" class="tab-btn" role="tab" aria-selected="false">🎯 Needs Practice</button>
+              </div>
+            </div>
+            <div id="dashboard-focus-body"></div>
+          </div>
+
+          <div class="card">
+            <div style="display:flex; justify-content:space-between; align-items:center; gap:10px; margin-bottom:14px;">
+              <h2 class="dash-section-title" style="margin-bottom:0;">Recent Materials</h2>
+              <a href="upload.html" class="text-xs" style="color:var(--green); font-weight:700;">View All →</a>
+            </div>
+            <div id="dashboard-recent-materials"></div>
+          </div>
+        </section>
+      </main>
+    </div>
+  </div>
+
+  <script src="js/api.js"></script>
+  <script src="js/ui.js"></script>
+  <script src="js/dashboard.js"></script>
+</body>
+</html>

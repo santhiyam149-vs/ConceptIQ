@@ -1,0 +1,131 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0">
+  <title>Ask Your Notes — ConceptIQ</title>
+  <link rel="stylesheet" href="style.css">
+</head>
+<body>
+  <div class="app-shell topics-shell practice-shell">
+    <div id="sidebar-backdrop" class="sidebar-backdrop"></div>
+
+    <aside class="sidebar" aria-label="Workspace navigation">
+      <a href="dashboard.html" class="brand">
+        <span class="brand-mark" aria-hidden="true">
+          <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round" stroke-linejoin="round">
+            <path d="M12 3l1.9 5.1L19 10l-5.1 1.9L12 17l-1.9-5.1L5 10l5.1-1.9L12 3z"/>
+          </svg>
+        </span>
+        <span class="brand-name">ConceptIQ</span>
+      </a>
+
+      <div class="sidebar-label">Workspace</div>
+      <nav class="sidebar-nav">
+        <a class="nav-link" href="dashboard.html"><span class="nav-emoji">🏠</span> My Learning</a>
+        <a class="nav-link" href="upload.html"><span class="nav-emoji">📚</span> My Library</a>
+        <a class="nav-link" href="topics.html"><span class="nav-emoji">🧠</span> Concept Map</a>
+        <a class="nav-link" href="quiz.html"><span class="nav-emoji">✍️</span> Practice Lab</a>
+        <a class="nav-link" href="revision.html"><span class="nav-emoji">📅</span> Revision Planner</a>
+        <a class="nav-link active" href="ask.html"><span class="nav-emoji">💬</span> Ask Your Notes</a>
+        <a class="nav-link" href="history.html"><span class="nav-emoji">🕘</span> My Learning Journey</a>
+      </nav>
+
+      <div class="sidebar-footer">
+        <a href="index.html" class="nav-link text-sm"><span class="nav-emoji">🌱</span> About ConceptIQ</a>
+      </div>
+    </aside>
+
+    <div class="main-column">
+      <header class="topbar">
+        <div class="topbar-left">
+          <button id="menu-toggle" class="menu-toggle" type="button" aria-label="Toggle navigation" aria-expanded="false">
+            <svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M3 6h18"/><path d="M3 12h18"/><path d="M3 18h18"/></svg>
+          </button>
+          <span style="font-weight:700; font-size:15px;">ConceptIQ</span>
+        </div>
+        <div class="topbar-actions">
+          <div class="lang-pill" role="group" aria-label="Language selector">
+            <button type="button" class="lang-btn" data-lang-choice="en">EN</button>
+            <button type="button" class="lang-btn" data-lang-choice="hi">HI</button>
+          </div>
+          <a id="ask-practice-shortcut" href="quiz.html" class="btn btn-primary btn-sm">✍️ Practice Lab</a>
+        </div>
+      </header>
+
+      <main class="page-content">
+        <div class="page-header" style="margin-bottom:18px;">
+          <div>
+            <h1 class="page-title" style="color:#173D35;">💬 Ask Your Notes</h1>
+            <p class="page-subtitle">Ask questions answered strictly from your selected study material with page citations.</p>
+          </div>
+          <div style="display:flex; gap:8px; flex-wrap:wrap; align-items:center;">
+            <a id="ask-concept-map-link" href="topics.html" class="btn btn-secondary btn-sm">🧠 Concept Map</a>
+            <a id="ask-journey-link" href="history.html" class="btn btn-secondary btn-sm">🕘 My Learning Journey</a>
+          </div>
+        </div>
+
+        <!-- Document, Topic & Language Bar -->
+        <section class="card" style="margin-bottom:18px; padding:16px 20px;">
+          <div style="display:grid; grid-template-columns: repeat(auto-fit, minmax(200px, 1fr)); gap:12px; align-items:end;">
+            <div>
+              <label class="form-label" for="ask-material-select">Study Material</label>
+              <select id="ask-material-select" class="select">
+                <option value="">Select study material</option>
+              </select>
+              <span id="ask-material-error" class="form-error hidden"></span>
+            </div>
+
+            <div>
+              <label class="form-label" for="ask-topic-select">Topic (Optional)</label>
+              <select id="ask-topic-select" class="select">
+                <option value="">All topics in material</option>
+              </select>
+            </div>
+
+            <div>
+              <label class="form-label" for="ask-language-select">Language</label>
+              <select id="ask-language-select" class="select" data-sync-language="true">
+                <option value="en">English</option>
+                <option value="hi">Hindi (हिन्दी)</option>
+              </select>
+            </div>
+          </div>
+
+          <div style="display:flex; justify-content:space-between; align-items:center; gap:10px; flex-wrap:wrap; margin-top:12px;">
+            <div style="display:flex; align-items:center; gap:8px; flex-wrap:wrap;">
+              <span id="ask-conversation-badge" class="badge badge-neutral hidden"></span>
+              <span id="ask-context-note" class="text-xs muted"></span>
+            </div>
+            <button type="button" id="clear-thread-btn" class="btn btn-secondary btn-sm hidden">+ New Conversation</button>
+          </div>
+        </section>
+
+        <!-- Conversation Area + Question Input -->
+        <section class="card" style="display:flex; flex-direction:column; gap:16px;">
+          <div id="ask-conversation-area" class="chat-thread"></div>
+
+          <div id="ask-starter-prompts" style="display:flex; gap:8px; flex-wrap:wrap; align-items:center;"></div>
+
+          <form id="ask-notes-form" novalidate style="border-top:1px solid var(--border); padding-top:16px;">
+            <div class="form-group" style="margin-bottom:10px;">
+              <label class="form-label" for="ask-question-input">Ask a Question</label>
+              <textarea id="ask-question-input" class="textarea" rows="3" style="min-height:84px;" placeholder="Ask about a concept, definition, or example from your selected material..."></textarea>
+              <span id="ask-question-error" class="form-error hidden"></span>
+            </div>
+
+            <div style="display:flex; justify-content:space-between; align-items:center; gap:12px; flex-wrap:wrap;">
+              <span class="text-xs muted">Includes supporting quotes and page numbers when covered in your notes.</span>
+              <button type="submit" id="ask-submit-btn" class="btn btn-primary">Ask</button>
+            </div>
+          </form>
+        </section>
+      </main>
+    </div>
+  </div>
+
+  <script src="js/api.js"></script>
+  <script src="js/ui.js"></script>
+  <script src="js/ask.js"></script>
+</body>
+</html>

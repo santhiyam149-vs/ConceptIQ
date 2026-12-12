@@ -1,0 +1,242 @@
+/**
+ * ConceptIQ — Reusable FastAPI Service Layer
+ * Internal API configuration, clean separation from UI, zero fake data, no API keys.
+ */
+
+(function (global) {
+  const DEFAULT_API_BASE = 'http://127.0.0.1:8000/api/v1';
+  const STORAGE_KEY_LANG = 'conceptiq_preferred_language';
+  const STORAGE_KEY_MATERIAL = 'conceptiq_selected_material_id';
+  const STORAGE_KEY_TOPIC = 'conceptiq_selected_topic_id';
+
+  function getApiBaseUrl() {
+    if (global.CONCEPTIQ_CONFIG && global.CONCEPTIQ_CONFIG.apiBaseUrl) {
+      return String(global.CONCEPTIQ_CONFIG.apiBaseUrl).replace(/\/+$/, '');
+    }
+    return DEFAULT_API_BASE;
+  }
+
+  function getPreferredLanguage() {
+    const saved = global.localStorage ? global.localStorage.getItem(STORAGE_KEY_LANG) : null;
+    return saved === 'hi' ? 'hi' : 'en';
+  }
+
+  function setPreferredLanguage(lang) {
+    const normalized = lang === 'hi' ? 'hi' : 'en';
+    if (global.localStorage) {
+      global.localStorage.setItem(STORAGE_KEY_LANG, normalized);
+    }
+    return normalized;
+  }
+
+  function getSelectedMaterialId() {
+    return global.localStorage ? (global.localStorage.getItem(STORAGE_KEY_MATERIAL) || '') : '';
+  }
+
+  function setSelectedMaterialId(id) {
+    if (!global.localStorage) return;
+    if (id) global.localStorage.setItem(STORAGE_KEY_MATERIAL, String(id));
+    else global.localStorage.removeItem(STORAGE_KEY_MATERIAL);
+  }
+
+  function getSelectedTopicId() {
+    return global.localStorage ? (global.localStorage.getItem(STORAGE_KEY_TOPIC) || '') : '';
+  }
+
+  function setSelectedTopicId(id) {
+    if (!global.localStorage) return;
+    if (id) global.localStorage.setItem(STORAGE_KEY_TOPIC, String(id));
+    else global.localStorage.removeItem(STORAGE_KEY_TOPIC);
+  }
+
+  async function request(path, options = {}) {
+    const base = getApiBaseUrl();
+    const url = `${base}${path.startsWith('/') ? path : `/${path}`}`;
+    const isFormData = typeof FormData !== 'undefined' && options.body instanceof FormData;
+
+    const headers = Object.assign(
+      {},
+      isFormData ? {} : { 'Content-Type': 'application/json' },
+      options.headers || {}
+    );
+
+    const controller = typeof AbortController !== 'undefined' ? new AbortController() : null;
+    const timeoutMs = options.timeoutMs || 15000;
+    const timerId = controller ? setTimeout(() => controller.abort(), timeoutMs) : null;
+
+    try {
+      const response = await fetch(url, {
+        method: options.method || 'GET',
+        headers,
+        body: options.body,
+        signal: controller ? controller.signal : undefined
+      });
+
+      if (timerId) clearTimeout(timerId);
+
+      const contentType = response.headers.get('content-type') || '';
+      let payload = null;
+      if (contentType.includes('application/json')) {
+        payload = await response.json();
+      } else {
+        const text = await response.text();
+        payload = text ? { message: text } : null;
+      }
+
+      if (!response.ok) {
+        return {
+          ok: false,
+          networkError: false,
+          status: response.status,
+          data: null,
+          error: (payload && (payload.detail || payload.message)) || 'Something went wrong. Please try again.'
+        };
+      }
+
+      return {
+        ok: true,
+        networkError: false,
+        status: response.status,
+        data: payload,
+        error: null
+      };
+    } catch (err) {
+      if (timerId) clearTimeout(timerId);
+      return {
+        ok: false,
+        networkError: true,
+        status: 0,
+        data: null,
+        error: err && err.name === 'AbortError'
+          ? 'The request took too long. Please try again.'
+          : 'Unable to reach the learning service right now.'
+      };
+    }
+  }
+
+  const ConceptIQAPI = {
+    getPreferredLanguage,
+    setPreferredLanguage,
+    getSelectedMaterialId,
+    setSelectedMaterialId,
+    getSelectedTopicId,
+    setSelectedTopicId,
+
+    // Materials
+    listMaterials(params = {}) {
+      const qs = new URLSearchParams();
+      if (params.search) qs.set('search', params.search);
+      if (params.language && params.language !== 'all') qs.set('language', params.language);
+      const suffix = qs.toString() ? `?${qs.toString()}` : '';
+      return request(`/materials${suffix}`);
+    },
+
+    getMaterialDetail(materialId) {
+      return request(`/materials/${encodeURIComponent(materialId)}`);
+    },
+
+    uploadPdfMaterial({ file, title, language }) {
+      const formData = new FormData();
+      formData.append('file', file);
+      formData.append('title', title);
+      formData.append('language', language);
+      return request('/materials/upload', {
+        method: 'POST',
+        body: formData,
+        timeoutMs: 60000
+      });
+    },
+
+    uploadTextMaterial({ title, content, language }) {
+      return request('/materials/text', {
+        method: 'POST',
+        body: JSON.stringify({ title, content, language }),
+        timeoutMs: 45000
+      });
+    },
+
+    deleteMaterial(materialId) {
+      return request(`/materials/${encodeURIComponent(materialId)}`, {
+        method: 'DELETE'
+      });
+    },
+
+    // Dashboard
+    getDashboard() {
+      return request('/dashboard');
+    },
+
+    // Topics & Concept Mastery Map
+    listTopics(params = {}) {
+      const qs = new URLSearchParams();
+      if (params.materialId) qs.set('material_id', params.materialId);
+      if (params.search) qs.set('search', params.search);
+      if (params.status && params.status !== 'all') qs.set('status', params.status);
+      if (params.language) qs.set('language', params.language);
+      const suffix = qs.toString() ? `?${qs.toString()}` : '';
+      return request(`/topics${suffix}`);
+    },
+
+    getTopicDetail(topicId, language) {
+      const qs = language ? `?language=${encodeURIComponent(language)}` : '';
+      return request(`/topics/${encodeURIComponent(topicId)}${qs}`);
+    },
+
+    // Practice / Quiz
+    generateQuestion(payload) {
+      return request('/practice/question', {
+        method: 'POST',
+        body: JSON.stringify(payload)
+      });
+    },
+
+    submitAnswer(payload) {
+      return request('/practice/evaluate', {
+        method: 'POST',
+        body: JSON.stringify(payload)
+      });
+    },
+
+    // Revision Planner
+    listRevisions(params = {}) {
+      const qs = new URLSearchParams();
+      if (params.status && params.status !== 'all') qs.set('status', params.status);
+      if (params.materialId && params.materialId !== 'all') qs.set('material_id', params.materialId);
+      const suffix = qs.toString() ? `?${qs.toString()}` : '';
+      return request(`/revisions${suffix}`);
+    },
+
+    completeRevision(revisionId) {
+      return request(`/revisions/${encodeURIComponent(revisionId)}/complete`, {
+        method: 'POST'
+      });
+    },
+
+    rescheduleRevision(revisionId, recommendedDate) {
+      return request(`/revisions/${encodeURIComponent(revisionId)}/reschedule`, {
+        method: 'POST',
+        body: JSON.stringify({ recommended_date: recommendedDate })
+      });
+    },
+
+    // Ask from Notes
+    askFromNotes(payload) {
+      return request('/ask', {
+        method: 'POST',
+        body: JSON.stringify(payload)
+      });
+    },
+
+    // Learning History
+    listHistory(params = {}) {
+      const qs = new URLSearchParams();
+      if (params.type && params.type !== 'all') qs.set('type', params.type);
+      if (params.materialId && params.materialId !== 'all') qs.set('material_id', params.materialId);
+      if (params.search) qs.set('search', params.search);
+      const suffix = qs.toString() ? `?${qs.toString()}` : '';
+      return request(`/history${suffix}`);
+    }
+  };
+
+  global.ConceptIQAPI = ConceptIQAPI;
+})(window);
