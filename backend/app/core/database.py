@@ -81,6 +81,11 @@ def _ensure_sqlite_provenance_columns() -> None:
         ("topics", "source_chunk_ids", "JSON"),
         ("subtopics", "source_chunk_ids", "JSON"),
         ("practice_questions", "evidence_chunk_ids", "JSON"),
+        ("practice_attempts", "correct_points", "JSON"),
+        ("practice_attempts", "missing_points", "JSON"),
+        ("practice_attempts", "misconception", "TEXT"),
+        ("practice_attempts", "supporting_quote", "TEXT"),
+        ("practice_attempts", "evidence_chunk_ids", "JSON"),
     )
 
     with engine.begin() as connection:

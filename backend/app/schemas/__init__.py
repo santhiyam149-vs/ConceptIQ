@@ -10,6 +10,8 @@ from app.schemas.material import (
     TextMaterialCreate,
 )
 from app.schemas.practice import (
+    PracticeEvaluateRequest,
+    PracticeEvaluateResponse,
     PracticeQuestionRequest,
     PracticeQuestionResponse,
 )
@@ -33,6 +35,8 @@ __all__ = [
     "MaterialDetailResponse",
     "MaterialListResponse",
     "MaterialResponse",
+    "PracticeEvaluateRequest",
+    "PracticeEvaluateResponse",
     "PracticeQuestionRequest",
     "PracticeQuestionResponse",
     "RetrievalSearchRequest",

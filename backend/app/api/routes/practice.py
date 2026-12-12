@@ -1,11 +1,20 @@
-"""API route for adaptive, source-grounded practice question generation."""
+"""API routes for adaptive practice question generation and answer evaluation."""
 
 from fastapi import APIRouter, Depends, HTTPException, status
 from sqlalchemy.orm import Session
 
 from app.core.database import get_db
 from app.models.base import ensure_utc
-from app.schemas.practice import PracticeQuestionRequest, PracticeQuestionResponse
+from app.schemas.practice import (
+    PracticeEvaluateRequest,
+    PracticeEvaluateResponse,
+    PracticeQuestionRequest,
+    PracticeQuestionResponse,
+)
+from app.services.answer_evaluation import (
+    AnswerEvaluationError,
+    evaluate_practice_answer,
+)
 from app.services.gemini_client import GeminiServiceError
 from app.services.question_generation import (
     QuestionGenerationError,
@@ -58,4 +67,49 @@ def create_practice_question(
         page_number=q.page_number,
         page_numbers=result.page_numbers,
         created_at=ensure_utc(q.created_at),  # type: ignore[arg-type]
+    )
+
+
+@router.post(
+    "/evaluate",
+    response_model=PracticeEvaluateResponse,
+    status_code=status.HTTP_200_OK,
+    summary="Evaluate a learner's answer and detect misconceptions",
+)
+def evaluate_answer(
+    payload: PracticeEvaluateRequest,
+    db: Session = Depends(get_db),
+) -> PracticeEvaluateResponse:
+    """Grade an answer against verified source chunks, verify quotes, and persist PracticeAttempt."""
+    try:
+        result = evaluate_practice_answer(
+            db,
+            question_id=payload.question_id,
+            material_id=payload.material_id,
+            topic_id=payload.topic_id,
+            answer=payload.answer,
+            language=payload.language,
+        )
+    except (AnswerEvaluationError, GeminiServiceError) as exc:
+        raise HTTPException(status_code=exc.status_code, detail=exc.detail) from exc
+
+    attempt = result.attempt
+    return PracticeEvaluateResponse(
+        id=attempt.id,
+        attempt_id=attempt.id,
+        question_id=attempt.question_id,
+        material_id=attempt.material_id,
+        topic_id=attempt.topic_id,
+        score=float(attempt.score or 0.0),
+        is_correct=bool(attempt.is_correct),
+        correct_points=result.correct_points,
+        missing_points=result.missing_points,
+        misconception=result.misconception,
+        improvement_feedback=attempt.feedback or "",
+        supporting_quote=result.supporting_quote,
+        source_reference=attempt.source_reference,
+        page_number=attempt.page_number,
+        evidence_chunk_ids=result.evidence_chunk_ids,
+        language=attempt.language,  # type: ignore[arg-type]
+        created_at=ensure_utc(attempt.created_at),  # type: ignore[arg-type]
     )
