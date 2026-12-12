@@ -321,7 +321,7 @@ def generate_practice_question(
     context_str = _build_question_context(material, candidate_chunks)
 
     lang_label = "Hindi (Devanagari script)" if language == "hi" else "English"
-    topic_label = target_topic.name if target_topic is not None else "All Material Concepts"
+    topic_label = target_topic.localized_name(language) if target_topic is not None else "All Material Concepts"
     subtopic_names = (
         [s.name for s in target_topic.subtopics]
         if target_topic is not None and target_topic.subtopics
@@ -447,7 +447,7 @@ def generate_practice_question(
 
     return QuestionGenerationResult(
         question=question_row,
-        topic_name=target_topic.name if target_topic is not None else None,
+        topic_name=target_topic.localized_name(language) if target_topic is not None else None,
         requested_difficulty=difficulty,
         adaptive_reason=adaptive_reason,
         evidence_chunk_ids=verified_chunk_ids,

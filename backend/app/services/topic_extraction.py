@@ -25,24 +25,50 @@ class TopicExtractionError(Exception):
 
 
 class _ExtractedSubtopic(BaseModel):
-    name: str
-    summary: str = ""
+    name_en: str = ""
+    name_hi: str = ""
+    summary_en: str = ""
+    summary_hi: str = ""
     evidence_chunk_ids: list[str] = Field(default_factory=list)
 
 
 class _ExtractedTopic(BaseModel):
-    name: str
-    summary: str
-    explanation_en: str
-    explanation_hi: str
-    key_points: list[str] = Field(default_factory=list)
-    common_mistakes: list[str] = Field(default_factory=list)
+    name_en: str = ""
+    name_hi: str = ""
+    summary_en: str = ""
+    summary_hi: str = ""
+    explanation_en: str = ""
+    explanation_hi: str = ""
+    key_points_en: list[str] = Field(default_factory=list)
+    key_points_hi: list[str] = Field(default_factory=list)
+    common_mistakes_en: list[str] = Field(default_factory=list)
+    common_mistakes_hi: list[str] = Field(default_factory=list)
     evidence_chunk_ids: list[str] = Field(default_factory=list)
     subtopics: list[_ExtractedSubtopic] = Field(default_factory=list)
 
 
 class _TopicExtractionPayload(BaseModel):
     topics: list[_ExtractedTopic] = Field(default_factory=list)
+
+
+class _LocalizedSubtopicPatch(BaseModel):
+    subtopic_id: str
+    name: str
+    summary: str = ""
+
+
+class _LocalizedTopicPatch(BaseModel):
+    topic_id: str
+    name: str
+    summary: str = ""
+    explanation: str = ""
+    key_points: list[str] = Field(default_factory=list)
+    common_mistakes: list[str] = Field(default_factory=list)
+    subtopics: list[_LocalizedSubtopicPatch] = Field(default_factory=list)
+
+
+class _TopicLocalizationPayload(BaseModel):
+    topics: list[_LocalizedTopicPatch] = Field(default_factory=list)
 
 
 @dataclass(frozen=True)
@@ -121,22 +147,35 @@ def derive_page_bounds(
     return pages[0], pages[-1]
 
 
+def _clean_list(values: list[str], limit: int) -> list[str]:
+    """Strip and filter non-empty list items up to limit."""
+    return [v.strip() for v in values if v and v.strip()][:limit]
+
+
 def build_verified_topics(
     extracted: _TopicExtractionPayload,
     *,
     material_id: str,
     chunks_by_id: dict[str, MaterialChunk],
     is_pdf: bool,
+    language: str = "en",
 ) -> list[Topic]:
-    """Build deduplicated Topic and Subtopic ORM rows using strictly verified chunk provenance."""
+    """Build deduplicated bilingual Topic and Subtopic ORM rows with verified chunk provenance."""
     seen_topic_names: set[str] = set()
     new_topics: list[Topic] = []
+    lang = (language or "en").strip().lower()
 
     for item in extracted.topics:
-        clean_name = item.name.strip()
-        if not clean_name:
+        clean_name_en = item.name_en.strip()
+        clean_name_hi = item.name_hi.strip()
+        primary_name = (
+            (clean_name_hi or clean_name_en)
+            if lang == "hi"
+            else (clean_name_en or clean_name_hi)
+        )
+        if not primary_name:
             continue
-        norm_name = clean_name.casefold()
+        norm_name = (clean_name_en or primary_name).casefold()
         if norm_name in seen_topic_names:
             continue
 
@@ -152,17 +191,34 @@ def build_verified_topics(
         p_start, p_end = derive_page_bounds(topic_chunks, is_pdf=is_pdf)
         topic_chunk_ids = [c.id for c in topic_chunks]
 
-        clean_key_points = [pt.strip() for pt in item.key_points if pt and pt.strip()][:6]
-        clean_mistakes = [m.strip() for m in item.common_mistakes if m and m.strip()][:4]
+        summary_en = item.summary_en.strip()[:1000] or None
+        summary_hi = item.summary_hi.strip()[:1000] or None
+        primary_summary = (summary_hi or summary_en) if lang == "hi" else (summary_en or summary_hi)
+
+        kp_en = _clean_list(item.key_points_en, 5)
+        kp_hi = _clean_list(item.key_points_hi, 5)
+        primary_kp = (kp_hi or kp_en) if lang == "hi" else (kp_en or kp_hi)
+
+        cm_en = _clean_list(item.common_mistakes_en, 3)
+        cm_hi = _clean_list(item.common_mistakes_hi, 3)
+        primary_cm = (cm_hi or cm_en) if lang == "hi" else (cm_en or cm_hi)
 
         topic_row = Topic(
             material_id=material_id,
-            name=clean_name[:255],
-            summary=item.summary.strip()[:1500] or None,
-            explanation_en=item.explanation_en.strip()[:3000] or None,
-            explanation_hi=item.explanation_hi.strip()[:3000] or None,
-            key_points=clean_key_points or None,
-            common_mistakes=clean_mistakes or None,
+            name=primary_name[:255],
+            name_en=(clean_name_en or primary_name)[:255],
+            name_hi=(clean_name_hi[:255] if clean_name_hi else None),
+            summary=primary_summary,
+            summary_en=summary_en,
+            summary_hi=summary_hi,
+            explanation_en=item.explanation_en.strip()[:2500] or None,
+            explanation_hi=item.explanation_hi.strip()[:2500] or None,
+            key_points=primary_kp or None,
+            key_points_en=kp_en or None,
+            key_points_hi=kp_hi or None,
+            common_mistakes=primary_cm or None,
+            common_mistakes_en=cm_en or None,
+            common_mistakes_hi=cm_hi or None,
             source_page_start=p_start,
             source_page_end=p_end,
             source_chunk_ids=topic_chunk_ids,
@@ -173,10 +229,12 @@ def build_verified_topics(
 
         seen_sub_names: set[str] = set()
         for sub in item.subtopics:
-            sub_name = sub.name.strip()
-            if not sub_name:
+            sub_en = sub.name_en.strip()
+            sub_hi = sub.name_hi.strip()
+            sub_primary = (sub_hi or sub_en) if lang == "hi" else (sub_en or sub_hi)
+            if not sub_primary:
                 continue
-            sub_norm = sub_name.casefold()
+            sub_norm = (sub_en or sub_primary).casefold()
             if sub_norm in seen_sub_names:
                 continue
 
@@ -190,10 +248,17 @@ def build_verified_topics(
 
             seen_sub_names.add(sub_norm)
             sub_page, _ = derive_page_bounds(sub_chunks, is_pdf=is_pdf)
+            sub_sum_en = sub.summary_en.strip()[:800] or None
+            sub_sum_hi = sub.summary_hi.strip()[:800] or None
+            sub_sum_primary = (sub_sum_hi or sub_sum_en) if lang == "hi" else (sub_sum_en or sub_sum_hi)
             topic_row.subtopics.append(
                 Subtopic(
-                    name=sub_name[:255],
-                    summary=sub.summary.strip()[:1000] or None,
+                    name=sub_primary[:255],
+                    name_en=(sub_en or sub_primary)[:255],
+                    name_hi=(sub_hi[:255] if sub_hi else None),
+                    summary=sub_sum_primary,
+                    summary_en=sub_sum_en,
+                    summary_hi=sub_sum_hi,
                     page_number=sub_page,
                     source_chunk_ids=[c.id for c in sub_chunks],
                     order_index=len(topic_row.subtopics),
@@ -203,6 +268,196 @@ def build_verified_topics(
         new_topics.append(topic_row)
 
     return new_topics
+
+
+def _topic_needs_localization(topic: Topic, target_language: str) -> bool:
+    """Return True when a Topic or its Subtopics lack metadata for target_language."""
+    if target_language == "hi":
+        if not topic.name_hi or not topic.explanation_hi or not topic.summary_hi:
+            return True
+        if topic.key_points and not topic.key_points_hi:
+            return True
+        if topic.common_mistakes and not topic.common_mistakes_hi:
+            return True
+        return any(not sub.name_hi for sub in topic.subtopics)
+
+    if not topic.name_en or not topic.explanation_en or not topic.summary_en:
+        return True
+    if topic.key_points and not topic.key_points_en:
+        return True
+    if topic.common_mistakes and not topic.common_mistakes_en:
+        return True
+    return any(not sub.name_en for sub in topic.subtopics)
+
+
+def _contains_devanagari(text: str | None) -> bool:
+    """Return True if text contains Hindi Devanagari Unicode characters."""
+    if not text:
+        return False
+    return any("\u0900" <= ch <= "\u097f" for ch in text)
+
+
+def _backfill_same_script_columns(topic: Topic, target_language: str) -> bool:
+    """Populate missing target_language columns directly when legacy text is already in that script."""
+    changed = False
+    is_hi_target = target_language == "hi"
+    name_matches = _contains_devanagari(topic.name) if is_hi_target else not _contains_devanagari(topic.name)
+    if not name_matches:
+        return False
+
+    if is_hi_target and topic.explanation_hi:
+        if not topic.name_hi:
+            topic.name_hi = topic.name
+            changed = True
+        if topic.summary and not topic.summary_hi:
+            topic.summary_hi = topic.summary
+            changed = True
+        if topic.key_points and not topic.key_points_hi:
+            topic.key_points_hi = list(topic.key_points)
+            changed = True
+        if topic.common_mistakes and not topic.common_mistakes_hi:
+            topic.common_mistakes_hi = list(topic.common_mistakes)
+            changed = True
+        for sub in topic.subtopics:
+            if not sub.name_hi and _contains_devanagari(sub.name):
+                sub.name_hi = sub.name
+                changed = True
+            if sub.summary and not sub.summary_hi and _contains_devanagari(sub.summary):
+                sub.summary_hi = sub.summary
+                changed = True
+    elif not is_hi_target and topic.explanation_en:
+        if not topic.name_en:
+            topic.name_en = topic.name
+            changed = True
+        if topic.summary and not topic.summary_en:
+            topic.summary_en = topic.summary
+            changed = True
+        if topic.key_points and not topic.key_points_en:
+            topic.key_points_en = list(topic.key_points)
+            changed = True
+        if topic.common_mistakes and not topic.common_mistakes_en:
+            topic.common_mistakes_en = list(topic.common_mistakes)
+            changed = True
+        for sub in topic.subtopics:
+            if not sub.name_en and not _contains_devanagari(sub.name):
+                sub.name_en = sub.name
+                changed = True
+            if sub.summary and not sub.summary_en and not _contains_devanagari(sub.summary):
+                sub.summary_hi = sub.summary_hi  # no-op preserve
+                sub.summary_en = sub.summary
+                changed = True
+    return changed
+
+
+def localize_topics_in_place(
+    db: Session,
+    *,
+    topics: list[Topic],
+    target_language: str,
+) -> list[Topic]:
+    """Translate missing EN/HI metadata in place without deleting topics or altering progress."""
+    lang = "hi" if (target_language or "en").strip().lower() == "hi" else "en"
+    copied_any = any(_backfill_same_script_columns(t, lang) for t in topics)
+    if copied_any:
+        db.flush()
+
+    pending = [t for t in topics if _topic_needs_localization(t, lang)]
+    if not pending:
+        if copied_any:
+            db.commit()
+        return topics
+
+    target_label = "Hindi (Devanagari script)" if lang == "hi" else "English"
+    source_items = [
+        {
+            "topic_id": t.id,
+            "name": t.name,
+            "summary": t.summary or "",
+            "explanation": t.explanation_en or t.explanation_hi or t.summary or "",
+            "key_points": list(t.key_points or []),
+            "common_mistakes": list(t.common_mistakes or []),
+            "subtopics": [
+                {
+                    "subtopic_id": s.id,
+                    "name": s.name,
+                    "summary": s.summary or "",
+                }
+                for s in t.subtopics
+            ],
+        }
+        for t in pending
+    ]
+
+    system_instruction = (
+        "You translate existing ConceptIQ academic topic metadata accurately without changing structure, IDs, or adding new facts."
+    )
+    prompt = (
+        f"Translate each item below into clear, natural {target_label} (code: {lang}).\n"
+        "Preserve every `topic_id` and `subtopic_id` verbatim. Keep text concise.\n\n"
+        f"Items JSON:\n{source_items}"
+    )
+
+    payload = generate_structured_json(
+        system_instruction=system_instruction,
+        prompt=prompt,
+        response_schema=_TopicLocalizationPayload,
+        temperature=0.1,
+    )
+
+    by_topic_id = {t.id: t for t in pending}
+    for patch in payload.topics:
+        topic = by_topic_id.get(patch.topic_id)
+        if topic is None:
+            continue
+        clean_name = patch.name.strip()[:255]
+        clean_sum = patch.summary.strip()[:1000] or None
+        clean_exp = patch.explanation.strip()[:2500] or None
+        clean_kp = _clean_list(patch.key_points, 5) or None
+        clean_cm = _clean_list(patch.common_mistakes, 3) or None
+
+        if lang == "hi":
+            if clean_name and not topic.name_hi:
+                topic.name_hi = clean_name
+            if clean_sum and not topic.summary_hi:
+                topic.summary_hi = clean_sum
+            if clean_exp and not topic.explanation_hi:
+                topic.explanation_hi = clean_exp
+            if clean_kp and not topic.key_points_hi:
+                topic.key_points_hi = clean_kp
+            if clean_cm and not topic.common_mistakes_hi:
+                topic.common_mistakes_hi = clean_cm
+        else:
+            if clean_name and not topic.name_en:
+                topic.name_en = clean_name
+            if clean_sum and not topic.summary_en:
+                topic.summary_en = clean_sum
+            if clean_exp and not topic.explanation_en:
+                topic.explanation_en = clean_exp
+            if clean_kp and not topic.key_points_en:
+                topic.key_points_en = clean_kp
+            if clean_cm and not topic.common_mistakes_en:
+                topic.common_mistakes_en = clean_cm
+
+        subs_by_id = {s.id: s for s in topic.subtopics}
+        for sp in patch.subtopics:
+            sub = subs_by_id.get(sp.subtopic_id)
+            if sub is None:
+                continue
+            s_name = sp.name.strip()[:255]
+            s_sum = sp.summary.strip()[:800] or None
+            if lang == "hi":
+                if s_name and not sub.name_hi:
+                    sub.name_hi = s_name
+                if s_sum and not sub.summary_hi:
+                    sub.summary_hi = s_sum
+            else:
+                if s_name and not sub.name_en:
+                    sub.name_en = s_name
+                if s_sum and not sub.summary_en:
+                    sub.summary_en = s_sum
+
+    db.commit()
+    return topics
 
 
 def _load_material_topics(db: Session, material_id: str) -> list[Topic]:
@@ -243,17 +498,17 @@ def extract_topics_for_material(
 
     existing_topics = _load_material_topics(db, material_id)
     if existing_topics and not force:
+        localize_topics_in_place(db, topics=existing_topics, target_language=language)
+        refreshed_topics = _load_material_topics(db, material_id)
         return TopicExtractionResult(
             material_id=material_id,
             already_extracted=True,
-            topics=existing_topics,
+            topics=refreshed_topics,
         )
 
     is_pdf = material.source_type == "pdf" and material.page_count is not None
     chunks_by_id = {chunk.id: chunk for chunk in chunks}
     grounded_context = _build_grounded_context(material, chunks)
-
-    target_lang_label = "Hindi (Devanagari script)" if language == "hi" else "English"
 
     system_instruction = (
         "You are an academic concept extractor for ConceptIQ. "
@@ -264,15 +519,18 @@ def extract_topics_for_material(
 
     prompt = (
         f"Material Title: {material.title}\n"
-        f"Primary Output Language: {target_lang_label} (code: {language})\n\n"
         "Instructions:\n"
-        "1. Identify 2 to 8 distinct, non-overlapping topics (or 1 to 3 if the material is short) that are genuinely covered in the material.\n"
+        "1. Identify 2 to 6 distinct, non-overlapping topics (or 1 to 3 if the material is short) that are genuinely covered in the material.\n"
         "2. For EVERY topic, populate `evidence_chunk_ids` with the exact CHUNK_ID strings from the context where that topic is taught.\n"
-        "3. For EVERY topic, provide 1 to 5 meaningful subtopics directly found in the material, and populate each subtopic's `evidence_chunk_ids` with the exact CHUNK_ID strings supporting that subtopic.\n"
+        "3. For EVERY topic, provide 1 to 4 concise subtopics directly found in the material, with `evidence_chunk_ids`, `name_en`, `name_hi`, `summary_en`, and `summary_hi`.\n"
         "4. Copy CHUNK_ID strings verbatim (do not modify, abbreviate, or invent chunk IDs).\n"
-        f"5. Write `name`, `summary`, `subtopics` (`name`, `summary`), `key_points` (2-5 concise points), and `common_mistakes` (0-3 items) in {target_lang_label}.\n"
-        "6. Always populate BOTH `explanation_en` (clear grounded explanation in English) AND `explanation_hi` (clear grounded explanation in natural Hindi/Devanagari) using only information from the material.\n"
-        "7. Do not produce duplicate topic names or duplicate subtopic names.\n\n"
+        "5. For EVERY topic, populate BOTH English (`*_en`) and natural Hindi Devanagari (`*_hi`) concisely:\n"
+        "   - `name_en`, `name_hi` (short topic names)\n"
+        "   - `summary_en`, `summary_hi` (1-2 concise sentences)\n"
+        "   - `explanation_en`, `explanation_hi` (2-4 clear grounded sentences)\n"
+        "   - `key_points_en`, `key_points_hi` (2-4 concise points)\n"
+        "   - `common_mistakes_en`, `common_mistakes_hi` (0-2 concise items)\n"
+        "6. Keep entries concise to ensure fast, complete JSON output. Never produce duplicate topic or subtopic names.\n\n"
         "Study Material Content:\n"
         f"{grounded_context}"
     )
@@ -295,6 +553,7 @@ def extract_topics_for_material(
         material_id=material_id,
         chunks_by_id=chunks_by_id,
         is_pdf=is_pdf,
+        language=language,
     )
 
     if not new_topics:

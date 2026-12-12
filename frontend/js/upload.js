@@ -3,10 +3,8 @@
  */
 
 document.addEventListener('DOMContentLoaded', () => {
-  const { escapeHtml, formatDate, showToast, confirmDialog, initShell } = window.ConceptIQUI;
+  const { t, escapeHtml, formatDate, showToast, confirmDialog, initShell } = window.ConceptIQUI;
   const API = window.ConceptIQAPI;
-
-  initShell();
 
   const form = document.getElementById('material-upload-form');
   const titleInput = document.getElementById('material-title');
@@ -59,11 +57,11 @@ document.addEventListener('DOMContentLoaded', () => {
 
     modePdfTab.classList.toggle('is-selected', isPdf);
     modePdfTab.setAttribute('aria-selected', String(isPdf));
-    modePdfPill.textContent = isPdf ? 'Selected' : 'Choose';
+    modePdfPill.textContent = isPdf ? t('up_selected') : t('up_choose');
 
     modeTextTab.classList.toggle('is-selected', !isPdf);
     modeTextTab.setAttribute('aria-selected', String(!isPdf));
-    modeTextPill.textContent = !isPdf ? 'Selected' : 'Choose';
+    modeTextPill.textContent = !isPdf ? t('up_selected') : t('up_choose');
 
     pdfPanel.classList.toggle('hidden', !isPdf);
     textPanel.classList.toggle('hidden', isPdf);
@@ -93,13 +91,13 @@ document.addEventListener('DOMContentLoaded', () => {
 
     const isPdf = file.type === 'application/pdf' || file.name.toLowerCase().endsWith('.pdf');
     if (!isPdf) {
-      pdfError.textContent = 'Please choose a valid PDF (.pdf) file.';
+      pdfError.textContent = t('up_err_pdf_invalid');
       pdfError.classList.remove('hidden');
       return;
     }
 
     if (file.size > 25 * 1024 * 1024) {
-      pdfError.textContent = 'PDF file must be 25 MB or smaller.';
+      pdfError.textContent = t('up_err_pdf_size');
       pdfError.classList.remove('hidden');
       return;
     }
@@ -163,18 +161,18 @@ document.addEventListener('DOMContentLoaded', () => {
   });
 
   notesTextarea.addEventListener('input', () => {
-    charCountEl.textContent = `${notesTextarea.value.trim().length} characters`;
+    charCountEl.textContent = `${notesTextarea.value.trim().length} ${t('up_chars')}`;
   });
 
   function openMaterialDrawer(mat) {
     API.setSelectedMaterialId(mat.id);
     const id = encodeURIComponent(mat.id);
     const isPdf = mat.source_type === 'pdf';
-    const fileType = isPdf ? '📄 PDF' : '📝 Pasted Notes';
-    const langLabel = mat.language === 'hi' ? 'Hindi (हिन्दी)' : 'English';
-    const status = mat.status || 'Ready';
+    const fileType = isPdf ? t('up_type_pdf') : t('up_type_notes');
+    const langLabel = mat.language === 'hi' ? t('lang_hi') : t('lang_en');
+    const status = mat.status || t('label_ready');
 
-    drawerTitle.textContent = mat.title || 'Study Material';
+    drawerTitle.textContent = mat.title || t('label_study_material');
     drawerBody.innerHTML = `
       <div style="display:grid; gap:16px;">
         <div style="display:flex; gap:8px; flex-wrap:wrap;">
@@ -184,16 +182,16 @@ document.addEventListener('DOMContentLoaded', () => {
         </div>
 
         <div class="card" style="background:var(--bg); padding:14px; box-shadow:none;">
-          <div class="text-xs muted" style="margin-bottom:4px;">Uploaded ${formatDate(mat.created_at)}</div>
-          <div class="text-sm">${escapeHtml(mat.summary || 'Open this material in Concept Map, Practice Lab, or Ask Your Notes.')}</div>
+          <div class="text-xs muted" style="margin-bottom:4px;">${escapeHtml(t('dash_added'))} ${formatDate(mat.created_at)}</div>
+          <div class="text-sm">${escapeHtml(mat.summary || t('up_drawer_fallback_sum'))}</div>
         </div>
 
         <div>
-          <div class="form-label" style="margin-bottom:8px;">Open In Workspace</div>
+          <div class="form-label" style="margin-bottom:8px;">${escapeHtml(t('up_drawer_open_in'))}</div>
           <div style="display:grid; gap:10px;">
-            <a href="topics.html?materialId=${id}" class="btn btn-primary">🧠 Concept Map</a>
-            <a href="quiz.html?materialId=${id}&autostart=1" class="btn btn-orange">✍️ Practice Lab</a>
-            <a href="ask.html?materialId=${id}" class="btn btn-secondary">💬 Ask Your Notes</a>
+            <a href="topics.html?materialId=${id}" class="btn btn-primary">🧠 ${escapeHtml(t('nav_topics'))}</a>
+            <a href="quiz.html?materialId=${id}&autostart=1" class="btn btn-orange">✍️ ${escapeHtml(t('nav_quiz'))}</a>
+            <a href="ask.html?materialId=${id}" class="btn btn-secondary">💬 ${escapeHtml(t('nav_ask'))}</a>
           </div>
         </div>
       </div>
@@ -216,8 +214,8 @@ document.addEventListener('DOMContentLoaded', () => {
   function startProcessingProgress() {
     progressBox.classList.remove('hidden');
     progressLabel.textContent = currentMode === 'pdf'
-      ? 'Uploading PDF & extracting concepts...'
-      : 'Processing pasted notes & extracting concepts...';
+      ? t('up_progress_pdf')
+      : t('up_progress_text');
     let pct = 25;
     progressBar.style.width = `${pct}%`;
     progressPct.textContent = `${pct}%`;
@@ -249,20 +247,20 @@ document.addEventListener('DOMContentLoaded', () => {
     let valid = true;
 
     if (title.length < 3) {
-      titleError.textContent = 'Enter a document title (at least 3 characters).';
+      titleError.textContent = t('up_err_title');
       titleError.classList.remove('hidden');
       valid = false;
     }
 
     if (currentMode === 'pdf' && !selectedFile) {
-      pdfError.textContent = 'Select or drop a PDF file first.';
+      pdfError.textContent = t('up_err_pdf');
       pdfError.classList.remove('hidden');
       valid = false;
     }
 
     const content = notesTextarea.value.trim();
     if (currentMode === 'text' && content.length < 30) {
-      textError.textContent = 'Paste at least 30 characters of notes.';
+      textError.textContent = t('up_err_text');
       textError.classList.remove('hidden');
       valid = false;
     }
@@ -270,7 +268,7 @@ document.addEventListener('DOMContentLoaded', () => {
     if (!valid) return;
 
     submitBtn.disabled = true;
-    submitBtn.textContent = 'Processing...';
+    submitBtn.textContent = t('up_processing_btn');
     const progressTimer = startProcessingProgress();
 
     const res = currentMode === 'pdf'
@@ -279,24 +277,24 @@ document.addEventListener('DOMContentLoaded', () => {
 
     stopProcessingProgress(progressTimer, res.ok);
     submitBtn.disabled = false;
-    submitBtn.textContent = 'Process Material';
+    submitBtn.textContent = t('up_process_btn');
 
     if (!res.ok) {
       feedbackBanner.innerHTML = `
         <div class="status-banner status-banner-error" role="alert">
           <div>${res.networkError
-            ? 'Material processing is unavailable right now. Please try again later.'
-            : escapeHtml(res.error || 'Could not process this material. Please check your input and try again.')}</div>
+            ? escapeHtml(t('err_service_unavailable'))
+            : escapeHtml(res.error || t('up_toast_fail'))}</div>
         </div>
       `;
-      showToast('Could not process material.', 'error');
+      showToast(t('up_toast_fail'), 'error');
       return;
     }
 
     form.reset();
     langSelect.value = API.getPreferredLanguage();
     setSelectedFile(null);
-    charCountEl.textContent = '0 characters';
+    charCountEl.textContent = `0 ${t('up_chars')}`;
     if (res.data && res.data.id) {
       API.setSelectedMaterialId(res.data.id);
     }
@@ -304,18 +302,18 @@ document.addEventListener('DOMContentLoaded', () => {
 
     feedbackBanner.innerHTML = `
       <div class="status-banner status-banner-success" role="status">
-        <div><strong>Material added!</strong> Topics are ready to explore in your library.</div>
+        <div>${t('up_added_banner_html')}</div>
       </div>
     `;
-    showToast('Material processed successfully.', 'success');
+    showToast(t('up_toast_added'), 'success');
     await loadMaterials();
   });
 
   function statusBadge(status) {
     const s = String(status || 'ready').toLowerCase();
-    if (s === 'processing' || s === 'pending') return '<span class="badge badge-orange">Processing</span>';
-    if (s === 'failed' || s === 'error') return '<span class="badge badge-red">Needs retry</span>';
-    return '<span class="badge badge-green">Ready</span>';
+    if (s === 'processing' || s === 'pending') return `<span class="badge badge-orange">${escapeHtml(t('label_processing'))}</span>`;
+    if (s === 'failed' || s === 'error') return `<span class="badge badge-red">${escapeHtml(t('label_needs_retry'))}</span>`;
+    return `<span class="badge badge-green">${escapeHtml(t('label_ready'))}</span>`;
   }
 
   function renderMaterials() {
@@ -324,8 +322,8 @@ document.addEventListener('DOMContentLoaded', () => {
       listContainer.innerHTML = `
         <div class="empty-state">
           <span class="icon-box icon-box-green">📚</span>
-          <h4>Your material library</h4>
-          <p>Your uploaded PDFs and pasted notes will appear here.</p>
+          <h4>${escapeHtml(t('up_empty_lib_title'))}</h4>
+          <p>${escapeHtml(t('up_empty_lib_sub'))}</p>
         </div>
       `;
       return;
@@ -348,8 +346,8 @@ document.addEventListener('DOMContentLoaded', () => {
       listContainer.innerHTML = `
         <div class="empty-state">
           <span class="icon-box icon-box-green">📚</span>
-          <h4>No materials yet.</h4>
-          <p>Upload your first PDF or paste your notes.</p>
+          <h4>${escapeHtml(t('up_empty_none_title'))}</h4>
+          <p>${escapeHtml(t('up_empty_none_sub'))}</p>
         </div>
       `;
       return;
@@ -359,8 +357,8 @@ document.addEventListener('DOMContentLoaded', () => {
       listContainer.innerHTML = `
         <div class="empty-state">
           <span class="icon-box icon-box-orange">🔍</span>
-          <h4>No matching materials</h4>
-          <p>Try a different search term or filter.</p>
+          <h4>${escapeHtml(t('up_empty_match_title'))}</h4>
+          <p>${escapeHtml(t('up_empty_match_sub'))}</p>
         </div>
       `;
       return;
@@ -372,28 +370,28 @@ document.addEventListener('DOMContentLoaded', () => {
           const isPdf = mat.source_type === 'pdf';
           const cardCls = isPdf ? 'material-card material-card-pdf' : 'material-card material-card-notes';
           const typeBadgeCls = isPdf ? 'badge-pdf-blue' : 'badge-orange';
-          const typeLabel = isPdf ? '📄 PDF' : '📝 Pasted Notes';
-          const langLabel = mat.language === 'hi' ? 'Hindi' : 'English';
+          const typeLabel = isPdf ? t('up_type_pdf') : t('up_type_notes');
+          const langLabel = mat.language === 'hi' ? t('lang_hi_short') : t('lang_en');
           const id = encodeURIComponent(mat.id);
 
           return `
             <article class="${cardCls}" data-card-material="${escapeHtml(mat.id)}" tabindex="0">
               <div>
                 <div style="display:flex; justify-content:space-between; align-items:flex-start; gap:8px; margin-bottom:8px;">
-                  <span class="badge ${typeBadgeCls}">${typeLabel}</span>
+                  <span class="badge ${typeBadgeCls}">${escapeHtml(typeLabel)}</span>
                   ${statusBadge(mat.status)}
                 </div>
                 <h3 style="font-size:16px; color:#173D35; margin-bottom:6px;">${escapeHtml(mat.title)}</h3>
                 <div style="display:flex; gap:8px; flex-wrap:wrap; align-items:center;" class="text-xs muted">
-                  <span class="badge badge-neutral" style="background:#FFFFFF;">${langLabel}</span>
-                  <span>Added ${formatDate(mat.created_at)}</span>
+                  <span class="badge badge-neutral" style="background:#FFFFFF;">${escapeHtml(langLabel)}</span>
+                  <span>${escapeHtml(t('dash_added'))} ${formatDate(mat.created_at)}</span>
                 </div>
               </div>
 
               <div style="display:flex; gap:8px; flex-wrap:wrap; padding-top:10px; border-top:1px solid rgba(23, 37, 28, 0.08);">
-                <button type="button" class="btn btn-primary btn-sm" data-open-material="${escapeHtml(mat.id)}">Open</button>
-                <a href="topics.html?materialId=${id}" class="btn btn-secondary btn-sm" data-topics-link="${escapeHtml(mat.id)}">Concept Map</a>
-                <button type="button" class="btn btn-danger-soft btn-sm" data-delete-material="${escapeHtml(mat.id)}">Delete</button>
+                <button type="button" class="btn btn-primary btn-sm" data-open-material="${escapeHtml(mat.id)}">${escapeHtml(t('btn_open'))}</button>
+                <a href="topics.html?materialId=${id}" class="btn btn-secondary btn-sm" data-topics-link="${escapeHtml(mat.id)}">${escapeHtml(t('nav_topics'))}</a>
+                <button type="button" class="btn btn-danger-soft btn-sm" data-delete-material="${escapeHtml(mat.id)}">${escapeHtml(t('btn_delete'))}</button>
               </div>
             </article>
           `;
@@ -440,9 +438,9 @@ document.addEventListener('DOMContentLoaded', () => {
         const id = btn.getAttribute('data-delete-material');
         const mat = allMaterials.find((m) => String(m.id) === String(id));
         const confirmed = await confirmDialog({
-          title: 'Delete study material?',
-          message: `Remove "${mat ? mat.title : 'this material'}" and its extracted topics from your library?`,
-          confirmLabel: 'Delete',
+          title: t('up_confirm_del_title'),
+          message: t('up_confirm_del_msg'),
+          confirmLabel: t('btn_delete'),
           danger: true
         });
         if (!confirmed) return;
@@ -450,7 +448,7 @@ document.addEventListener('DOMContentLoaded', () => {
         btn.disabled = true;
         const delRes = await API.deleteMaterial(id);
         if (!delRes.ok) {
-          showToast('Could not delete material right now.', 'error');
+          showToast(t('up_toast_del_err'), 'error');
           btn.disabled = false;
           return;
         }
@@ -458,7 +456,7 @@ document.addEventListener('DOMContentLoaded', () => {
           API.setSelectedMaterialId('');
         }
         try { localStorage.setItem('conceptiq_last_activity_at', String(Date.now())); } catch (_) {}
-        showToast('Material removed.', 'success');
+        showToast(t('up_toast_deleted'), 'success');
         await loadMaterials();
       });
     });
@@ -497,6 +495,14 @@ document.addEventListener('DOMContentLoaded', () => {
   });
 
   langFilter.addEventListener('change', renderMaterials);
+
+  initShell({
+    onLanguageChange: () => {
+      setMode(currentMode);
+      charCountEl.textContent = `${notesTextarea.value.trim().length} ${t('up_chars')}`;
+      renderMaterials();
+    }
+  });
 
   setMode('pdf');
   loadMaterials();

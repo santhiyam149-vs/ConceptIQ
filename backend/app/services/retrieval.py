@@ -13,12 +13,14 @@ Evidence gating thresholds:
 from dataclasses import dataclass
 import re
 
+from pydantic import BaseModel, Field
 from rank_bm25 import BM25Okapi, BM25Plus
 from sqlalchemy import select
 from sqlalchemy.orm import Session, selectinload
 
 from app.models.material import MaterialChunk, StudyMaterial
 from app.models.topic import Topic
+from app.services.gemini_client import GeminiServiceError, generate_structured_json
 
 MIN_BM25_SCORE = 0.1
 MIN_MULTI_TERM_MATCHES = 2
@@ -79,6 +81,11 @@ class RetrievalError(Exception):
         super().__init__(detail)
         self.status_code = status_code
         self.detail = detail
+
+
+class _QueryTranslationPayload(BaseModel):
+    translated_query: str = ""
+    core_terms: list[str] = Field(default_factory=list)
 
 
 @dataclass(frozen=True)
@@ -211,6 +218,91 @@ def _scope_chunks_to_topic(
     return scoped
 
 
+def _contains_devanagari(text: str) -> bool:
+    """Return True if text contains Hindi Devanagari script."""
+    return bool(re.search(r"[\u0900-\u097F]", text or ""))
+
+
+def _contains_ascii_letters(text: str) -> bool:
+    """Return True if text contains Latin ASCII letters."""
+    return bool(re.search(r"[A-Za-z]", text or ""))
+
+
+def _translate_cross_lingual_query(
+    query: str,
+    *,
+    target_language: str,
+) -> list[str]:
+    """Translate query concisely into target_language to bridge EN/HI BM25 lookup without broadening scope."""
+    target_label = "Hindi (Devanagari script)" if target_language == "hi" else "English"
+    system_instruction = (
+        "You translate search queries faithfully for academic document retrieval. "
+        "Translate ONLY the concepts explicitly asked in the query into the target language. "
+        "Never add unrelated topics or broaden an out-of-scope query."
+    )
+    prompt = (
+        f"Translate this student search query into concise {target_label} keywords for document search.\n"
+        f"Original Query: {query}\n\n"
+        "Return:\n"
+        f"- `translated_query`: direct natural translation in {target_label}\n"
+        f"- `core_terms`: 1-4 core technical/content nouns directly present in the query in {target_label}"
+    )
+    payload = generate_structured_json(
+        system_instruction=system_instruction,
+        prompt=prompt,
+        response_schema=_QueryTranslationPayload,
+        temperature=0.0,
+    )
+    translated = payload.translated_query.strip()
+    if translated:
+        tokens = tokenize_text(translated, is_query=True)
+        if tokens:
+            return tokens
+    fallback_joined = " ".join(t.strip() for t in payload.core_terms if t and t.strip())
+    return tokenize_text(fallback_joined, is_query=True) if fallback_joined else []
+
+
+def _score_bm25_candidates(
+    scorer: BM25Okapi | BM25Plus,
+    docs_chunks: list[MaterialChunk],
+    docs_tokens: list[list[str]],
+    query_tokens: list[str],
+    *,
+    material: StudyMaterial,
+) -> list[RetrievedPassage]:
+    """Score candidate chunks with strict multi-term coverage and BM25 evidence gating."""
+    if not query_tokens:
+        return []
+    raw_scores = scorer.get_scores(query_tokens)
+    query_token_set = set(query_tokens)
+    unique_query_len = len(query_token_set)
+    scored_passages: list[RetrievedPassage] = []
+
+    for chunk, chunk_toks, bm25_score in zip(docs_chunks, docs_tokens, raw_scores):
+        matched_terms = sorted(query_token_set & set(chunk_toks))
+        numeric_score = float(bm25_score)
+        if not _has_sufficient_evidence(
+            matched_count=len(matched_terms),
+            unique_query_len=unique_query_len,
+            bm25_score=numeric_score,
+        ):
+            continue
+
+        scored_passages.append(
+            RetrievedPassage(
+                chunk_id=chunk.id,
+                material_id=material.id,
+                material_title=material.title,
+                chunk_index=chunk.chunk_index,
+                page_number=chunk.page_number,
+                score=round(numeric_score, 4),
+                matched_terms=matched_terms,
+                content=chunk.content,
+            )
+        )
+    return scored_passages
+
+
 def search_material_chunks(
     db: Session,
     *,
@@ -288,34 +380,49 @@ def search_material_chunks(
 
     # Use BM25Okapi for corpora >= 3 chunks; use BM25Plus for 1-2 chunks where Okapi IDF clamps <= 0.
     scorer = BM25Okapi(docs_tokens) if len(docs_tokens) >= 3 else BM25Plus(docs_tokens)
-    raw_scores = scorer.get_scores(query_tokens)
+    scored_passages = _score_bm25_candidates(
+        scorer,
+        docs_chunks,
+        docs_tokens,
+        query_tokens,
+        material=material,
+    )
 
-    query_token_set = set(query_tokens)
-    unique_query_len = len(query_token_set)
-    scored_passages: list[RetrievedPassage] = []
+    # Controlled cross-lingual query bridge when direct retrieval finds no evidence.
+    # Inspect the full candidate corpus so mixed-script or late-chunk content is detected accurately,
+    # and propagate GeminiServiceError rather than masking upstream outages as ungrounded results.
+    if not scored_passages:
+        corpus_has_hi = any(_contains_devanagari(c.content) for c in docs_chunks)
+        corpus_has_en = any(_contains_ascii_letters(c.content) for c in docs_chunks)
+        query_has_hi = _contains_devanagari(clean_query)
+        query_has_en = _contains_ascii_letters(clean_query)
 
-    for chunk, chunk_toks, bm25_score in zip(docs_chunks, docs_tokens, raw_scores):
-        matched_terms = sorted(query_token_set & set(chunk_toks))
-        numeric_score = float(bm25_score)
-        if not _has_sufficient_evidence(
-            matched_count=len(matched_terms),
-            unique_query_len=unique_query_len,
-            bm25_score=numeric_score,
-        ):
-            continue
+        target_langs: list[str] = []
+        if query_has_hi and corpus_has_en:
+            target_langs.append("en")
+        if query_has_en and corpus_has_hi:
+            target_langs.append("hi")
 
-        scored_passages.append(
-            RetrievedPassage(
-                chunk_id=chunk.id,
-                material_id=material.id,
-                material_title=material.title,
-                chunk_index=chunk.chunk_index,
-                page_number=chunk.page_number,
-                score=round(numeric_score, 4),
-                matched_terms=matched_terms,
-                content=chunk.content,
+        by_chunk_id: dict[str, RetrievedPassage] = {}
+        for target_lang in target_langs:
+            translated_tokens = _translate_cross_lingual_query(
+                clean_query,
+                target_language=target_lang,
             )
-        )
+            if not translated_tokens:
+                continue
+            for item in _score_bm25_candidates(
+                scorer,
+                docs_chunks,
+                docs_tokens,
+                translated_tokens,
+                material=material,
+            ):
+                prev = by_chunk_id.get(item.chunk_id)
+                if prev is None or item.score > prev.score:
+                    by_chunk_id[item.chunk_id] = item
+
+        scored_passages = list(by_chunk_id.values())
 
     scored_passages.sort(key=lambda item: (-item.score, -len(item.matched_terms), item.chunk_index))
     top_passages = scored_passages[:top_k]

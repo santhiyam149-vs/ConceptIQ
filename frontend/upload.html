@@ -20,19 +20,19 @@
         <span class="brand-name">ConceptIQ</span>
       </a>
 
-      <div class="sidebar-label">Workspace</div>
+      <div class="sidebar-label" data-i18n="nav_workspace">Workspace</div>
       <nav class="sidebar-nav">
-        <a class="nav-link" href="dashboard.html"><span class="nav-emoji">🏠</span> My Learning</a>
-        <a class="nav-link active" href="upload.html"><span class="nav-emoji">📚</span> My Library</a>
-        <a class="nav-link" href="topics.html"><span class="nav-emoji">🧠</span> Concept Map</a>
-        <a class="nav-link" href="quiz.html"><span class="nav-emoji">✍️</span> Practice Lab</a>
-        <a class="nav-link" href="revision.html"><span class="nav-emoji">📅</span> Revision Planner</a>
-        <a class="nav-link" href="ask.html"><span class="nav-emoji">💬</span> Ask Your Notes</a>
-        <a class="nav-link" href="history.html"><span class="nav-emoji">🕘</span> My Learning Journey</a>
+        <a class="nav-link" href="dashboard.html"><span class="nav-emoji">🏠</span> <span data-i18n="nav_dashboard">My Learning</span></a>
+        <a class="nav-link active" href="upload.html"><span class="nav-emoji">📚</span> <span data-i18n="nav_upload">My Library</span></a>
+        <a class="nav-link" href="topics.html"><span class="nav-emoji">🧠</span> <span data-i18n="nav_topics">Concept Map</span></a>
+        <a class="nav-link" href="quiz.html"><span class="nav-emoji">✍️</span> <span data-i18n="nav_quiz">Practice Lab</span></a>
+        <a class="nav-link" href="revision.html"><span class="nav-emoji">📅</span> <span data-i18n="nav_revision">Revision Planner</span></a>
+        <a class="nav-link" href="ask.html"><span class="nav-emoji">💬</span> <span data-i18n="nav_ask">Ask Your Notes</span></a>
+        <a class="nav-link" href="history.html"><span class="nav-emoji">🕘</span> <span data-i18n="nav_history">My Learning Journey</span></a>
       </nav>
 
       <div class="sidebar-footer">
-        <a href="index.html" class="nav-link text-sm"><span class="nav-emoji">🌱</span> About ConceptIQ</a>
+        <a href="index.html" class="nav-link text-sm"><span class="nav-emoji">🌱</span> <span data-i18n="nav_about">About ConceptIQ</span></a>
       </div>
     </aside>
 
@@ -50,21 +50,21 @@
             <button type="button" class="lang-btn" data-lang-choice="en">EN</button>
             <button type="button" class="lang-btn" data-lang-choice="hi">HI</button>
           </div>
-          <a href="topics.html" class="btn btn-secondary btn-sm">🧠 Concept Map</a>
+          <a href="topics.html" class="btn btn-secondary btn-sm">🧠 <span data-i18n="nav_topics">Concept Map</span></a>
         </div>
       </header>
 
       <main class="page-content">
         <!-- 2. Short Page Introduction -->
         <section style="margin-bottom:20px;">
-          <h1 class="page-title" style="font-size:24px; color:#173D35;">📚 My Library</h1>
-          <p class="page-subtitle">Your learning starts here. Bring your notes. Build your understanding.</p>
+          <h1 class="page-title" style="font-size:24px; color:#173D35;" data-i18n="up_title">📚 My Library</h1>
+          <p class="page-subtitle" data-i18n="up_subtitle">Your learning starts here. Bring your notes. Build your understanding.</p>
         </section>
 
         <!-- 3. Add New Material Panel -->
         <section class="card" id="add-material-card" style="margin-bottom:24px;">
           <div style="display:flex; justify-content:space-between; align-items:center; gap:12px; flex-wrap:wrap; margin-bottom:14px;">
-            <h2 style="font-size:17px; color:#173D35;">Add New Material</h2>
+            <h2 style="font-size:17px; color:#173D35;" data-i18n="up_add_new">Add New Material</h2>
           </div>
 
           <div class="materials-mode-grid" role="tablist" aria-label="Material input type">
@@ -72,54 +72,54 @@
               <div style="display:flex; align-items:center; gap:12px;">
                 <span class="icon-box icon-box-green" style="background:#FFFFFF;">📄</span>
                 <div>
-                  <div style="font-weight:700; font-size:15px; color:#173D35;">Upload PDF</div>
-                  <div class="text-xs muted">Drag &amp; drop or browse (up to 25 MB)</div>
+                  <div style="font-weight:700; font-size:15px; color:#173D35;" data-i18n="up_pdf_tab">Upload PDF</div>
+                  <div class="text-xs muted" data-i18n="up_pdf_sub">Drag &amp; drop or browse (up to 25 MB)</div>
                 </div>
               </div>
-              <span id="mode-pdf-pill" class="mode-check-pill">Selected</span>
+              <span id="mode-pdf-pill" class="mode-check-pill" data-i18n="up_selected">Selected</span>
             </button>
 
             <button type="button" id="mode-text-tab" class="mode-option-card mode-option-notes" role="tab" aria-selected="false">
               <div style="display:flex; align-items:center; gap:12px;">
                 <span class="icon-box icon-box-orange" style="background:#FFFFFF;">📝</span>
                 <div>
-                  <div style="font-weight:700; font-size:15px; color:#7C2D12;">Paste Notes</div>
-                  <div class="text-xs muted">Paste text or chapter summaries</div>
+                  <div style="font-weight:700; font-size:15px; color:#7C2D12;" data-i18n="up_notes_tab">Paste Notes</div>
+                  <div class="text-xs muted" data-i18n="up_notes_sub">Paste text or chapter summaries</div>
                 </div>
               </div>
-              <span id="mode-text-pill" class="mode-check-pill">Choose</span>
+              <span id="mode-text-pill" class="mode-check-pill" data-i18n="up_choose">Choose</span>
             </button>
           </div>
 
           <form id="material-upload-form" novalidate>
             <div class="grid-2">
               <div class="form-group">
-                <label class="form-label" for="material-title">Document Title</label>
-                <input id="material-title" name="title" class="input" type="text" placeholder="Enter document title" required maxlength="140">
+                <label class="form-label" for="material-title" data-i18n="up_doc_title">Document Title</label>
+                <input id="material-title" name="title" class="input" type="text" placeholder="Enter document title" data-i18n-placeholder="up_doc_title_ph" required maxlength="140">
                 <span id="title-error" class="form-error hidden"></span>
               </div>
 
               <div class="form-group">
-                <label class="form-label" for="material-language">Language</label>
+                <label class="form-label" for="material-language" data-i18n="label_language">Language</label>
                 <select id="material-language" name="language" class="select" data-sync-language="true">
-                  <option value="en">English</option>
-                  <option value="hi">Hindi (हिन्दी)</option>
+                  <option value="en" data-i18n="lang_en">English</option>
+                  <option value="hi" data-i18n="lang_hi">Hindi (हिन्दी)</option>
                 </select>
               </div>
             </div>
 
             <!-- Soft Green PDF Dropzone -->
             <div id="pdf-input-panel" class="form-group">
-              <label class="form-label" for="pdf-file-input">PDF Document</label>
+              <label class="form-label" for="pdf-file-input" data-i18n="up_pdf_doc">PDF Document</label>
               <div id="pdf-dropzone" class="dropzone dropzone-green" tabindex="0" role="button" aria-label="Drop PDF here or browse">
                 <input id="pdf-file-input" type="file" accept="application/pdf,.pdf" class="sr-only">
                 <div style="font-size:28px; margin-bottom:6px;">📄</div>
-                <div style="font-weight:700; font-size:14.5px; color:#173D35; margin-bottom:4px;">Drag &amp; drop your PDF here</div>
-                <div class="text-xs muted" style="margin-bottom:12px;">PDF up to 25 MB</div>
-                <button type="button" id="choose-pdf-btn" class="btn btn-secondary btn-sm">Browse PDF</button>
+                <div style="font-weight:700; font-size:14.5px; color:#173D35; margin-bottom:4px;" data-i18n="up_drop_here">Drag &amp; drop your PDF here</div>
+                <div class="text-xs muted" style="margin-bottom:12px;" data-i18n="up_pdf_limit">PDF up to 25 MB</div>
+                <button type="button" id="choose-pdf-btn" class="btn btn-secondary btn-sm" data-i18n="up_browse_pdf">Browse PDF</button>
                 <div id="selected-file-pill" class="hidden" style="margin-top:12px; display:inline-flex; align-items:center; gap:10px; background:#FFFFFF; padding:7px 12px; border-radius:9px; border:1px solid #BCE3C9;">
                   <span id="selected-file-name" style="font-weight:600; font-size:13px;"></span>
-                  <button type="button" id="clear-pdf-btn" class="btn btn-danger-soft btn-sm">Remove</button>
+                  <button type="button" id="clear-pdf-btn" class="btn btn-danger-soft btn-sm" data-i18n="btn_remove">Remove</button>
                 </div>
               </div>
               <span id="pdf-error" class="form-error hidden"></span>
@@ -129,10 +129,10 @@
             <div id="text-input-panel" class="form-group hidden">
               <div class="notes-panel-orange">
                 <div style="display:flex; justify-content:space-between; align-items:center; margin-bottom:8px;">
-                  <label class="form-label" for="material-notes-text" style="margin-bottom:0; color:#9A3412;">Paste Your Notes</label>
+                  <label class="form-label" for="material-notes-text" style="margin-bottom:0; color:#9A3412;" data-i18n="up_paste_notes_label">Paste Your Notes</label>
                   <span id="notes-char-count" class="text-xs" style="color:#9A3412; font-weight:600;">0 characters</span>
                 </div>
-                <textarea id="material-notes-text" name="content" class="textarea" placeholder="Paste your study notes or key concepts here..."></textarea>
+                <textarea id="material-notes-text" name="content" class="textarea" placeholder="Paste your study notes or key concepts here..." data-i18n-placeholder="up_paste_ph"></textarea>
               </div>
               <span id="text-error" class="form-error hidden"></span>
             </div>
@@ -151,7 +151,7 @@
             <div id="upload-feedback-banner"></div>
 
             <div style="display:flex; justify-content:flex-end;">
-              <button type="submit" id="upload-submit-btn" class="btn btn-primary btn-lg">Process Material</button>
+              <button type="submit" id="upload-submit-btn" class="btn btn-primary btn-lg" data-i18n="up_process_btn">Process Material</button>
             </div>
           </form>
         </section>
@@ -159,26 +159,26 @@
         <!-- 4. My Materials Library -->
         <section class="card">
           <div style="display:flex; justify-content:space-between; align-items:center; gap:12px; flex-wrap:wrap; margin-bottom:14px;">
-            <h2 style="font-size:18px; color:#173D35;">Saved Materials</h2>
+            <h2 style="font-size:18px; color:#173D35;" data-i18n="up_saved_materials">Saved Materials</h2>
             <span id="materials-count-badge" class="badge badge-neutral">0</span>
           </div>
 
           <div style="display:flex; gap:10px; flex-wrap:wrap; align-items:center; margin-bottom:16px;">
             <div class="input-search-wrap">
               <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><circle cx="11" cy="11" r="8"/><path d="m21 21-4.3-4.3"/></svg>
-              <input id="materials-search" class="input" type="search" placeholder="Search materials..." aria-label="Search materials">
+              <input id="materials-search" class="input" type="search" placeholder="Search materials..." data-i18n-placeholder="up_search_ph" aria-label="Search materials">
             </div>
 
             <div class="tabs" role="group" aria-label="Filter by material type">
-              <button type="button" class="tab-btn active" data-type-filter="all">All</button>
+              <button type="button" class="tab-btn active" data-type-filter="all" data-i18n="btn_all">All</button>
               <button type="button" class="tab-btn" data-type-filter="pdf">PDF</button>
-              <button type="button" class="tab-btn" data-type-filter="text">Pasted Notes</button>
+              <button type="button" class="tab-btn" data-type-filter="text" data-i18n="up_filter_notes">Pasted Notes</button>
             </div>
 
             <select id="materials-lang-filter" class="select" style="width:auto; min-width:145px;" aria-label="Filter by language">
-              <option value="all">All languages</option>
-              <option value="en">English</option>
-              <option value="hi">Hindi</option>
+              <option value="all" data-i18n="label_all_languages">All languages</option>
+              <option value="en" data-i18n="lang_en">English</option>
+              <option value="hi" data-i18n="lang_hi_short">Hindi</option>
             </select>
           </div>
 
@@ -193,16 +193,17 @@
     <aside class="drawer-panel" role="dialog" aria-modal="true" aria-labelledby="drawer-material-title">
       <div class="modal-header">
         <div>
-          <span class="eyebrow">Material Details</span>
+          <span class="eyebrow" data-i18n="up_drawer_eyebrow">Material Details</span>
           <h2 id="drawer-material-title" style="font-size:20px;">Document</h2>
         </div>
-        <button type="button" id="close-material-drawer" class="btn btn-secondary btn-sm">Close</button>
+        <button type="button" id="close-material-drawer" class="btn btn-secondary btn-sm" data-i18n="btn_close">Close</button>
       </div>
       <div id="drawer-material-body"></div>
     </aside>
   </div>
 
   <script src="js/api.js"></script>
+  <script src="js/i18n.js"></script>
   <script src="js/ui.js"></script>
   <script src="js/upload.js"></script>
 </body>

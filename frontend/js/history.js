@@ -4,7 +4,7 @@
  */
 
 document.addEventListener('DOMContentLoaded', () => {
-  const { escapeHtml, formatDate, initShell } = window.ConceptIQUI;
+  const { t, escapeHtml, formatDate, initShell } = window.ConceptIQUI;
   const API = window.ConceptIQAPI;
 
   const CONV_STORAGE_PREFIX = 'conceptiq_ask_conv_';
@@ -32,9 +32,10 @@ document.addEventListener('DOMContentLoaded', () => {
 
   initShell({
     onLanguageChange: () => {
-      renderTimeline();
-      const current = historyItems.find((i) => String(i.id) === String(selectedId));
-      if (current) renderDetail(current);
+      if (materialFilter && materialFilter.options.length > 0) {
+        materialFilter.options[0].textContent = t('label_all_materials_lower');
+      }
+      loadHistory();
     }
   });
 
@@ -115,25 +116,25 @@ document.addEventListener('DOMContentLoaded', () => {
   }
 
   function dateGroupLabel(isoString) {
-    if (!isoString) return 'Earlier';
+    if (!isoString) return t('hist_earlier');
     const d = new Date(isoString);
-    if (Number.isNaN(d.getTime())) return 'Earlier';
+    if (Number.isNaN(d.getTime())) return t('hist_earlier');
     const now = new Date();
     const today = new Date(now.getFullYear(), now.getMonth(), now.getDate()).getTime();
     const target = new Date(d.getFullYear(), d.getMonth(), d.getDate()).getTime();
     const diffDays = Math.round((today - target) / 86400000);
-    if (diffDays === 0) return 'Today';
-    if (diffDays === 1) return 'Yesterday';
+    if (diffDays === 0) return t('hist_today');
+    if (diffDays === 1) return t('hist_yesterday');
     return formatDate(isoString);
   }
 
   function typeBadge(type) {
-    const t = String(type || '').toLowerCase();
-    if (t === 'ask') return '<span class="badge badge-green">💬 Ask Your Notes</span>';
-    if (t === 'practice' || t === 'quiz') return '<span class="badge badge-orange">✍️ Practice Lab</span>';
-    if (t === 'revision') return '<span class="badge badge-orange">📅 Revision Planner</span>';
-    if (t === 'upload' || t === 'material') return '<span class="badge badge-neutral">📚 My Library</span>';
-    return `<span class="badge badge-neutral">${escapeHtml(type || 'Activity')}</span>`;
+    const typeKey = String(type || '').toLowerCase();
+    if (typeKey === 'ask') return `<span class="badge badge-green">💬 ${escapeHtml(t('nav_ask'))}</span>`;
+    if (typeKey === 'practice' || typeKey === 'quiz') return `<span class="badge badge-orange">✍️ ${escapeHtml(t('nav_quiz'))}</span>`;
+    if (typeKey === 'revision') return `<span class="badge badge-orange">📅 ${escapeHtml(t('nav_revision'))}</span>`;
+    if (typeKey === 'upload' || typeKey === 'material') return `<span class="badge badge-neutral">📚 ${escapeHtml(t('nav_upload'))}</span>`;
+    return `<span class="badge badge-neutral">${escapeHtml(type || '')}</span>`;
   }
 
   function renderDetail(item) {
@@ -143,8 +144,8 @@ document.addEventListener('DOMContentLoaded', () => {
       detailEl.innerHTML = `
         <div class="empty-state">
           <span class="icon-box icon-box-green">🕘</span>
-          <h4>Select a conversation or attempt</h4>
-          <p>Click any record on the left to read the complete question, answer, citations, or feedback.</p>
+          <h4>${escapeHtml(t('hist_empty_sel_title'))}</h4>
+          <p>${escapeHtml(t('hist_empty_sel_sub'))}</p>
         </div>
       `;
       return;
@@ -153,12 +154,12 @@ document.addEventListener('DOMContentLoaded', () => {
     if (item.material_id) API.setSelectedMaterialId(String(item.material_id));
     if (item.topic_id) API.setSelectedTopicId(String(item.topic_id));
 
-    const t = String(item.type || '').toLowerCase();
+    const itemType = String(item.type || '').toLowerCase();
     const matId = item.material_id ? String(item.material_id) : '';
     const topicId = item.topic_id ? String(item.topic_id) : '';
 
     // 1. Ask Your Notes Record (Full conversation, answer, quotes, page citations, conversation_id reopen)
-    if (t === 'ask') {
+    if (itemType === 'ask') {
       const convId = String(item.conversation_id || item.thread_id || item.id || '');
       const histId = String(item.id || '');
       const messages = Array.isArray(item.messages) && item.messages.length
@@ -217,7 +218,7 @@ document.addEventListener('DOMContentLoaded', () => {
                 ${msg.question ? `<div class="chat-msg-user">${escapeHtml(msg.question)}</div>` : ''}
                 <div class="chat-msg-assistant">
                   ${msg.covered === false
-                    ? `<span class="badge badge-orange" style="margin-bottom:6px;">Not covered in material</span><p class="text-sm">${escapeHtml(msg.message || msg.answer || '')}</p>`
+                    ? `<span class="badge badge-orange" style="margin-bottom:6px;">${escapeHtml(t('ask_not_covered_badge'))}</span><p class="text-sm">${escapeHtml(msg.message || msg.answer || '')}</p>`
                     : `<p class="text-sm" style="white-space:pre-line;">${escapeHtml(msg.answer || '')}</p>`}
                   ${cits.length ? cits.map((c) => {
                     const qText = c.quote || c.supporting_quote || '';
@@ -229,7 +230,7 @@ document.addEventListener('DOMContentLoaded', () => {
                       <blockquote class="citation-quote">
                         ${sRef ? `<div class="text-xs muted" style="font-weight:600; margin-bottom:4px;">${escapeHtml(sRef)}</div>` : ''}
                         ${qText ? `<p class="text-xs" style="font-style:italic; margin-bottom:4px;">"${escapeHtml(qText)}"</p>` : ''}
-                        ${pNum !== null ? `<span class="badge badge-orange">Page ${escapeHtml(pNum)}</span>` : ''}
+                        ${pNum !== null ? `<span class="badge badge-orange">${escapeHtml(t('label_page'))} ${escapeHtml(pNum)}</span>` : ''}
                       </blockquote>
                     `;
                   }).join('') : ''}
@@ -239,8 +240,8 @@ document.addEventListener('DOMContentLoaded', () => {
           </div>
 
           <div style="display:flex; gap:8px; flex-wrap:wrap;">
-            <a id="history-continue-ask-btn" href="${continueAskUrl}" class="btn btn-primary btn-sm">💬 Continue in Ask Your Notes</a>
-            ${(matId || topicId) ? `<a href="${practiceFromAskUrl}" class="btn btn-secondary btn-sm">✍️ Practice Related Concept</a>` : ''}
+            <a id="history-continue-ask-btn" href="${continueAskUrl}" class="btn btn-primary btn-sm">${escapeHtml(t('hist_continue_ask'))}</a>
+            ${(matId || topicId) ? `<a href="${practiceFromAskUrl}" class="btn btn-secondary btn-sm">${escapeHtml(t('ask_practise_related'))}</a>` : ''}
           </div>
         </div>
       `;
@@ -255,7 +256,7 @@ document.addEventListener('DOMContentLoaded', () => {
     }
 
     // 2. Practice Lab Record (Answer, Score, Correct/Missing Points, Feedback, Misconception, Source Ref & Page, Practice Again)
-    if (t === 'practice' || t === 'quiz') {
+    if (itemType === 'practice' || itemType === 'quiz') {
       const attemptId = String(item.attempt_id || item.id || '');
       const userAnswer = item.user_answer || item.student_answer || item.answer || '';
       const feedback = item.feedback || item.improvement_feedback || '';
@@ -277,10 +278,13 @@ document.addEventListener('DOMContentLoaded', () => {
         autostart: '1'
       });
 
+      const activeLang = API.getPreferredLanguage();
       const askConceptUrl = buildUrl('ask.html', {
         materialId: matId,
         topicId,
-        q: item.topic_name ? `Help me understand: ${item.topic_name}` : ''
+        q: item.topic_name
+          ? (activeLang === 'hi' ? `मुझे समझने में मदद करें: ${item.topic_name}` : `Help me understand: ${item.topic_name}`)
+          : ''
       });
 
       const conceptMapUrl = buildUrl('topics.html', {
@@ -299,47 +303,47 @@ document.addEventListener('DOMContentLoaded', () => {
             ${typeof item.score === 'number' ? `<span class="badge ${item.score >= 70 ? 'badge-green' : 'badge-orange'}">🎯 ${Math.round(item.score)}%</span>` : ''}
           </div>
 
-          <h3 style="font-size:16px;">${escapeHtml(item.topic_name || item.title || 'Practice Attempt')}</h3>
+          <h3 style="font-size:16px;">${escapeHtml(item.topic_name || item.title || t('nav_quiz'))}</h3>
           <div class="text-xs muted">${formatDate(item.created_at)}${item.material_title ? ` • 📚 ${escapeHtml(item.material_title)}` : ''}</div>
 
           ${(item.question || item.prompt) ? `
             <div class="card" style="background:var(--bg); padding:12px; box-shadow:none;">
-              <div class="eyebrow">Question</div>
+              <div class="eyebrow">${escapeHtml(t('hist_lbl_question'))}</div>
               <p class="text-sm">${escapeHtml(item.question || item.prompt)}</p>
             </div>
           ` : ''}
 
           ${userAnswer ? `
             <div class="card" style="background:var(--bg); padding:12px; box-shadow:none;">
-              <div class="eyebrow">Your Answer</div>
+              <div class="eyebrow">${escapeHtml(t('hist_lbl_answer'))}</div>
               <p class="text-sm" style="white-space:pre-line;">${escapeHtml(userAnswer)}</p>
             </div>
           ` : ''}
 
           ${correctPts.length ? `
             <div>
-              <div style="font-weight:700; font-size:13px; color:var(--green); margin-bottom:4px;">✅ Correct Points</div>
+              <div style="font-weight:700; font-size:13px; color:var(--green); margin-bottom:4px;">${escapeHtml(t('prac_correct_pts'))}</div>
               <ul style="margin:0; padding-left:18px;" class="text-xs">${correctPts.map((p) => `<li>${escapeHtml(p)}</li>`).join('')}</ul>
             </div>
           ` : ''}
 
           ${missingPts.length ? `
             <div>
-              <div style="font-weight:700; font-size:13px; color:#B45309; margin-bottom:4px;">❗ Missing Points</div>
+              <div style="font-weight:700; font-size:13px; color:#B45309; margin-bottom:4px;">${escapeHtml(t('prac_missing_pts'))}</div>
               <ul style="margin:0; padding-left:18px;" class="text-xs">${missingPts.map((p) => `<li>${escapeHtml(p)}</li>`).join('')}</ul>
             </div>
           ` : ''}
 
           ${feedback ? `
             <div class="card card-green-tint" style="padding:12px; box-shadow:none;">
-              <div class="eyebrow">💡 Feedback</div>
+              <div class="eyebrow">${escapeHtml(t('hist_lbl_feedback'))}</div>
               <p class="text-xs">${escapeHtml(feedback)}</p>
             </div>
           ` : ''}
 
           ${misconception ? `
             <div class="card card-orange-tint" style="padding:12px; box-shadow:none;">
-              <div class="eyebrow" style="color:#9A3412;">🔍 Misconception</div>
+              <div class="eyebrow" style="color:#9A3412;">${escapeHtml(t('hist_lbl_misconception'))}</div>
               <p class="text-xs" style="color:#7C2D12;">${escapeHtml(misconception)}</p>
             </div>
           ` : ''}
@@ -347,8 +351,8 @@ document.addEventListener('DOMContentLoaded', () => {
           ${(sourceRef || supportingQuote || pageNum !== null) ? `
             <div style="padding:11px 13px; border-radius:10px; background:var(--bg); border:1px solid var(--border);">
               <div style="display:flex; justify-content:space-between; align-items:center; gap:8px; flex-wrap:wrap; margin-bottom:6px;">
-                <span style="font-weight:700; font-size:12.5px;">📖 Source Reference</span>
-                ${pageNum !== null ? `<span class="badge badge-orange">Page ${escapeHtml(pageNum)}</span>` : ''}
+                <span style="font-weight:700; font-size:12.5px;">${escapeHtml(t('hist_lbl_source_ref'))}</span>
+                ${pageNum !== null ? `<span class="badge badge-orange">${escapeHtml(t('label_page'))} ${escapeHtml(pageNum)}</span>` : ''}
               </div>
               ${sourceRef ? `<div class="text-xs muted" style="margin-bottom:4px;">${escapeHtml(sourceRef)}</div>` : ''}
               ${supportingQuote ? `<blockquote class="citation-quote" style="margin:0; font-size:12px;">"${escapeHtml(supportingQuote)}"</blockquote>` : ''}
@@ -356,9 +360,9 @@ document.addEventListener('DOMContentLoaded', () => {
           ` : ''}
 
           <div style="display:flex; gap:8px; flex-wrap:wrap; padding-top:4px;">
-            ${(matId || topicId) ? `<a href="${practiceAgainUrl}" class="btn btn-primary btn-sm">✍️ Practice This Topic Again</a>` : ''}
-            ${matId ? `<a href="${askConceptUrl}" class="btn btn-secondary btn-sm">💬 Ask Your Notes</a>` : ''}
-            ${(matId || topicId) ? `<a href="${conceptMapUrl}" class="btn btn-secondary btn-sm">🧠 Concept Map</a>` : ''}
+            ${(matId || topicId) ? `<a href="${practiceAgainUrl}" class="btn btn-primary btn-sm">${escapeHtml(t('hist_practice_again'))}</a>` : ''}
+            ${matId ? `<a href="${askConceptUrl}" class="btn btn-secondary btn-sm">💬 ${escapeHtml(t('nav_ask'))}</a>` : ''}
+            ${(matId || topicId) ? `<a href="${conceptMapUrl}" class="btn btn-secondary btn-sm">🧠 ${escapeHtml(t('nav_topics'))}</a>` : ''}
           </div>
         </div>
       `;
@@ -375,15 +379,15 @@ document.addEventListener('DOMContentLoaded', () => {
           ${typeBadge(item.type)}
           <span class="text-xs muted">${formatDate(item.created_at)}</span>
         </div>
-        <h3 style="font-size:16px;">${escapeHtml(item.topic_name || item.title || 'Activity')}</h3>
+        <h3 style="font-size:16px;">${escapeHtml(item.topic_name || item.title || '')}</h3>
         ${item.material_title ? `<div class="text-xs muted">📚 ${escapeHtml(item.material_title)}</div>` : ''}
-        ${item.status ? `<div><span class="badge badge-green">Status: ${escapeHtml(item.status)}</span></div>` : ''}
+        ${item.status ? `<div><span class="badge badge-green">${escapeHtml(item.status)}</span></div>` : ''}
         ${item.summary ? `<p class="text-sm muted">${escapeHtml(item.summary)}</p>` : ''}
 
         ${(matId || topicId) ? `
           <div style="display:flex; gap:8px; flex-wrap:wrap; padding-top:4px;">
-            <a href="${relatedTopicUrl}" class="btn btn-secondary btn-sm">🧠 Open Concept Map</a>
-            ${topicId ? `<a href="${relatedPracticeUrl}" class="btn btn-soft btn-sm">✍️ Practice Topic</a>` : ''}
+            <a href="${relatedTopicUrl}" class="btn btn-secondary btn-sm">${escapeHtml(t('hist_open_map'))}</a>
+            ${topicId ? `<a href="${relatedPracticeUrl}" class="btn btn-soft btn-sm">${escapeHtml(t('hist_practice_topic'))}</a>` : ''}
           </div>
         ` : ''}
       </div>
@@ -395,8 +399,8 @@ document.addEventListener('DOMContentLoaded', () => {
       timelineEl.innerHTML = `
         <div class="empty-state">
           <span class="icon-box icon-box-orange">🕘</span>
-          <h4>Learning activity unavailable right now</h4>
-          <p>Previous conversations, practice attempts, and revision logs will appear here once your workspace is ready.</p>
+          <h4>${escapeHtml(t('err_service_unavailable'))}</h4>
+          <p>${escapeHtml(t('err_check_back'))}</p>
         </div>
       `;
       renderDetail(null);
@@ -432,8 +436,8 @@ document.addEventListener('DOMContentLoaded', () => {
       timelineEl.innerHTML = `
         <div class="empty-state">
           <span class="icon-box icon-box-green">🕘</span>
-          <h4>No previous activity found</h4>
-          <p>Your past Ask Your Notes conversations, Practice Lab attempts, Revision Planner logs, and My Library uploads will appear here.</p>
+          <h4>${escapeHtml(t('hist_empty_none_title'))}</h4>
+          <p>${escapeHtml(t('hist_empty_none_sub'))}</p>
         </div>
       `;
       renderDetail(null);
@@ -503,7 +507,7 @@ document.addEventListener('DOMContentLoaded', () => {
     const res = await API.listMaterials();
     if (!res.ok) return;
     const materials = Array.isArray(res.data) ? res.data : (res.data && res.data.items) || [];
-    materialFilter.innerHTML = '<option value="all">All materials</option>' +
+    materialFilter.innerHTML = `<option value="all">${escapeHtml(t('label_all_materials_lower'))}</option>` +
       materials.map((m) => `<option value="${escapeHtml(m.id)}">${escapeHtml(m.title)}</option>`).join('');
 
     if (activeMaterialId !== 'all' && materials.some((m) => String(m.id) === String(activeMaterialId))) {
@@ -518,7 +522,8 @@ document.addEventListener('DOMContentLoaded', () => {
     timelineEl.innerHTML = '<div class="skeleton" style="height:200px;"></div>';
     const res = await API.listHistory({
       type: activeType,
-      materialId: activeMaterialId
+      materialId: activeMaterialId,
+      language: API.getPreferredLanguage()
     });
 
     if (!res.ok) {

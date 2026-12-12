@@ -162,8 +162,12 @@
     },
 
     // Dashboard
-    getDashboard() {
-      return request('/dashboard');
+    getDashboard(language) {
+      const qs = new URLSearchParams();
+      const lang = language || getPreferredLanguage();
+      if (lang) qs.set('language', lang);
+      const suffix = qs.toString() ? `?${qs.toString()}` : '';
+      return request(`/dashboard${suffix}`);
     },
 
     // Topics & Concept Mastery Map
@@ -202,18 +206,24 @@
       const qs = new URLSearchParams();
       if (params.status && params.status !== 'all') qs.set('status', params.status);
       if (params.materialId && params.materialId !== 'all') qs.set('material_id', params.materialId);
+      const lang = params.language || getPreferredLanguage();
+      if (lang) qs.set('language', lang);
       const suffix = qs.toString() ? `?${qs.toString()}` : '';
       return request(`/revisions${suffix}`);
     },
 
-    completeRevision(revisionId) {
-      return request(`/revisions/${encodeURIComponent(revisionId)}/complete`, {
+    completeRevision(revisionId, language) {
+      const lang = language || getPreferredLanguage();
+      const qs = lang ? `?language=${encodeURIComponent(lang)}` : '';
+      return request(`/revisions/${encodeURIComponent(revisionId)}/complete${qs}`, {
         method: 'POST'
       });
     },
 
-    rescheduleRevision(revisionId, recommendedDate) {
-      return request(`/revisions/${encodeURIComponent(revisionId)}/reschedule`, {
+    rescheduleRevision(revisionId, recommendedDate, language) {
+      const lang = language || getPreferredLanguage();
+      const qs = lang ? `?language=${encodeURIComponent(lang)}` : '';
+      return request(`/revisions/${encodeURIComponent(revisionId)}/reschedule${qs}`, {
         method: 'POST',
         body: JSON.stringify({ recommended_date: recommendedDate })
       });
@@ -233,6 +243,8 @@
       if (params.type && params.type !== 'all') qs.set('type', params.type);
       if (params.materialId && params.materialId !== 'all') qs.set('material_id', params.materialId);
       if (params.search) qs.set('search', params.search);
+      const lang = params.language || getPreferredLanguage();
+      if (lang) qs.set('language', lang);
       const suffix = qs.toString() ? `?${qs.toString()}` : '';
       return request(`/history${suffix}`);
     }

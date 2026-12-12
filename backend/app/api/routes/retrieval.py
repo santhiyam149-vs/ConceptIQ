@@ -9,6 +9,7 @@ from app.schemas.retrieval import (
     RetrievalSearchResponse,
     RetrievedPassageResponse,
 )
+from app.services.gemini_client import GeminiServiceError
 from app.services.retrieval import RetrievalError, search_material_chunks
 
 router = APIRouter(prefix="/retrieval", tags=["Retrieval"])
@@ -32,7 +33,7 @@ def search_material(
             topic_id=payload.topic_id,
             top_k=payload.top_k,
         )
-    except RetrievalError as exc:
+    except (RetrievalError, GeminiServiceError) as exc:
         raise HTTPException(status_code=exc.status_code, detail=exc.detail) from exc
 
     return RetrievalSearchResponse(

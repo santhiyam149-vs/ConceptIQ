@@ -215,7 +215,11 @@ class DashboardSummaryData:
     revision_reminders: list["RevisionRecordView"] = field(default_factory=list)
 
 
-def get_dashboard_summary(db: Session) -> DashboardSummaryData:
+def get_dashboard_summary(
+    db: Session,
+    *,
+    language: str = "en",
+) -> DashboardSummaryData:
     """Aggregate real learning metrics, weak topics, recent topics, and materials from SQLite."""
     topics = list(
         db.scalars(
@@ -269,7 +273,11 @@ def get_dashboard_summary(db: Session) -> DashboardSummaryData:
 
     from app.services.revision_scheduler import get_due_revision_summary
 
-    revisions_due_count, revision_reminders = get_due_revision_summary(db, limit=10)
+    revisions_due_count, revision_reminders = get_due_revision_summary(
+        db,
+        limit=10,
+        language=language,
+    )
 
     return DashboardSummaryData(
         topics_explored=len(topics),

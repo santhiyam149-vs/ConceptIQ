@@ -5,15 +5,16 @@
  */
 
 document.addEventListener('DOMContentLoaded', () => {
-  const { escapeHtml, showToast, initShell } = window.ConceptIQUI;
+  const { t, escapeHtml, showToast, initShell } = window.ConceptIQUI;
   const API = window.ConceptIQAPI;
 
-  const STATUS_LABELS = {
-    due_today: 'Due Today',
-    scheduled: 'Upcoming',
-    overdue: 'Overdue',
-    completed: 'Completed'
-  };
+  function statusLabel(status) {
+    if (status === 'due_today') return t('rev_due_today');
+    if (status === 'scheduled') return t('rev_scheduled');
+    if (status === 'overdue') return t('rev_overdue');
+    if (status === 'completed') return t('rev_completed');
+    return status;
+  }
 
   const countDueEl = document.getElementById('rev-count-due');
   const countUpcomingEl = document.getElementById('rev-count-upcoming');
@@ -57,7 +58,7 @@ document.addEventListener('DOMContentLoaded', () => {
 
   initShell({
     onLanguageChange: () => {
-      renderAll();
+      loadData();
     }
   });
 
@@ -77,7 +78,8 @@ document.addEventListener('DOMContentLoaded', () => {
   function formatDisplayDate(key) {
     const d = parseDateKey(key);
     if (!d) return escapeHtml(key);
-    return d.toLocaleDateString(undefined, {
+    const lang = API.getPreferredLanguage();
+    return d.toLocaleDateString(lang === 'hi' ? 'hi-IN' : undefined, {
       weekday: 'short',
       month: 'short',
       day: 'numeric',
@@ -106,13 +108,13 @@ document.addEventListener('DOMContentLoaded', () => {
   function statusVisual(status) {
     switch (status) {
       case 'overdue':
-        return { label: 'Overdue', badgeCls: 'badge-rev-overdue', dotCls: 'cal-dot-overdue' };
+        return { label: t('rev_overdue'), badgeCls: 'badge-rev-overdue', dotCls: 'cal-dot-overdue' };
       case 'due_today':
-        return { label: 'Due today', badgeCls: 'badge-rev-due', dotCls: 'cal-dot-due' };
+        return { label: t('rev_due_today'), badgeCls: 'badge-rev-due', dotCls: 'cal-dot-due' };
       case 'completed':
-        return { label: 'Completed', badgeCls: 'badge-rev-completed', dotCls: 'cal-dot-completed' };
+        return { label: t('rev_completed'), badgeCls: 'badge-rev-completed', dotCls: 'cal-dot-completed' };
       default:
-        return { label: 'Scheduled', badgeCls: 'badge-rev-scheduled', dotCls: 'cal-dot-scheduled' };
+        return { label: t('rev_scheduled_dot'), badgeCls: 'badge-rev-scheduled', dotCls: 'cal-dot-scheduled' };
     }
   }
 
@@ -156,7 +158,7 @@ document.addEventListener('DOMContentLoaded', () => {
         seen.set(String(item.material_id), item.material_title);
       }
     });
-    materialFilter.innerHTML = '<option value="all">All study materials</option>' +
+    materialFilter.innerHTML = `<option value="all">${escapeHtml(t('label_all_study_materials'))}</option>` +
       Array.from(seen.entries())
         .map(([id, title]) => `<option value="${escapeHtml(id)}">${escapeHtml(title)}</option>`)
         .join('');
@@ -190,7 +192,7 @@ document.addEventListener('DOMContentLoaded', () => {
 
     if (activeStatusFilter !== 'all') {
       activeFilterBar.classList.remove('hidden');
-      activeFilterLabel.textContent = `Showing: ${STATUS_LABELS[activeStatusFilter] || activeStatusFilter} revisions`;
+      activeFilterLabel.textContent = `${statusLabel(activeStatusFilter)} (${visibleByMaterial.filter((r) => getEffectiveStatus(r) === activeStatusFilter).length})`;
     } else {
       activeFilterBar.classList.add('hidden');
       activeFilterLabel.textContent = '';
@@ -210,7 +212,8 @@ document.addEventListener('DOMContentLoaded', () => {
 
   function renderCalendar() {
     const monthDate = new Date(viewYear, viewMonth, 1);
-    monthLabelEl.textContent = monthDate.toLocaleDateString(undefined, {
+    const lang = API.getPreferredLanguage();
+    monthLabelEl.textContent = monthDate.toLocaleDateString(lang === 'hi' ? 'hi-IN' : undefined, {
       month: 'long',
       year: 'numeric'
     });
@@ -295,7 +298,7 @@ document.addEventListener('DOMContentLoaded', () => {
     confirmationBannerEl.innerHTML = `
       <div class="status-banner status-banner-success" role="status" style="display:flex; justify-content:space-between; align-items:center; gap:10px;">
         <div>${escapeHtml(confirmationNotice)}</div>
-        <button type="button" id="rev-dismiss-notice" class="btn btn-secondary btn-sm">Dismiss</button>
+        <button type="button" id="rev-dismiss-notice" class="btn btn-secondary btn-sm">${escapeHtml(t('rev_dismiss'))}</button>
       </div>
     `;
     const dismissBtn = document.getElementById('rev-dismiss-notice');
@@ -324,10 +327,10 @@ document.addEventListener('DOMContentLoaded', () => {
     matchingDatesEl.classList.remove('hidden');
     matchingDatesEl.innerHTML = `
       <div style="display:flex; gap:6px; flex-wrap:wrap; align-items:center;">
-        <span class="text-xs muted" style="font-weight:600;">Matching dates:</span>
+        <span class="text-xs muted" style="font-weight:600;">${escapeHtml(t('rev_matching_dates'))}</span>
         ${uniqueDates.map((dateKey) => `
           <button type="button" class="btn ${dateKey === selectedDateKey ? 'btn-primary' : 'btn-secondary'} btn-sm" data-jump-date="${escapeHtml(dateKey)}">
-            ${dateKey === todayKey ? 'Today' : escapeHtml(formatDisplayDate(dateKey))}
+            ${dateKey === todayKey ? escapeHtml(t('btn_today')) : escapeHtml(formatDisplayDate(dateKey))}
           </button>
         `).join('')}
       </div>
@@ -349,19 +352,19 @@ document.addEventListener('DOMContentLoaded', () => {
 
   function renderSelectedDatePanel() {
     selectedDateTitleEl.textContent = selectedDateKey === todayKey
-      ? `Today · ${formatDisplayDate(selectedDateKey)}`
+      ? `${t('btn_today')} · ${formatDisplayDate(selectedDateKey)}`
       : formatDisplayDate(selectedDateKey);
 
     renderConfirmationBanner();
 
     if (revisionsUnavailable) {
-      selectedDateCountEl.textContent = '0 revisions';
+      selectedDateCountEl.textContent = `0 ${t('rev_rev_plural')}`;
       matchingDatesEl.classList.add('hidden');
       selectedDateListEl.innerHTML = `
         <div class="empty-state">
           <span class="icon-box icon-box-orange">📅</span>
-          <h4>Revision schedule is unavailable right now</h4>
-          <p>Your scheduled topics and due dates will appear here once the learning service responds.</p>
+          <h4>${escapeHtml(t('err_service_unavailable'))}</h4>
+          <p>${escapeHtml(t('err_check_back'))}</p>
         </div>
       `;
       return;
@@ -372,14 +375,14 @@ document.addEventListener('DOMContentLoaded', () => {
     renderMatchingDatePills(statusFiltered);
 
     const dayItems = statusFiltered.filter((r) => getRevisionDateKey(r) === selectedDateKey);
-    selectedDateCountEl.textContent = `${dayItems.length} ${dayItems.length === 1 ? 'revision' : 'revisions'}`;
+    selectedDateCountEl.textContent = `${dayItems.length} ${dayItems.length === 1 ? t('rev_rev_single') : t('rev_rev_plural')}`;
 
     if (!allForMaterial.length) {
       selectedDateListEl.innerHTML = `
         <div class="empty-state">
           <span class="icon-box icon-box-green">📅</span>
-          <h4>No revisions scheduled yet</h4>
-          <p>Upload study material, practise topics, and your revision schedule will appear here.</p>
+          <h4>${escapeHtml(t('rev_none_date'))}</h4>
+          <p>${escapeHtml(t('rev_none_date_sub'))}</p>
         </div>
       `;
       return;
@@ -389,8 +392,8 @@ document.addEventListener('DOMContentLoaded', () => {
       selectedDateListEl.innerHTML = `
         <div class="empty-state">
           <span class="icon-box icon-box-green">📅</span>
-          <h4>No ${escapeHtml((STATUS_LABELS[activeStatusFilter] || activeStatusFilter).toLowerCase())} revisions</h4>
-          <p>Choose another status filter above or click Show all statuses.</p>
+          <h4>${escapeHtml(statusLabel(activeStatusFilter))} — 0</h4>
+          <p>${escapeHtml(t('btn_show_all_statuses'))}</p>
         </div>
       `;
       return;
@@ -400,8 +403,8 @@ document.addEventListener('DOMContentLoaded', () => {
       selectedDateListEl.innerHTML = `
         <div class="empty-state">
           <span class="icon-box icon-box-green">📅</span>
-          <h4>No revisions scheduled for this day.</h4>
-          <p>Select another highlighted date on the calendar to review scheduled topics.</p>
+          <h4>${escapeHtml(t('rev_none_date'))}</h4>
+          <p>${escapeHtml(t('rev_none_date_sub'))}</p>
         </div>
       `;
       return;
@@ -414,7 +417,7 @@ document.addEventListener('DOMContentLoaded', () => {
           const st = getEffectiveStatus(rev);
           const vis = statusVisual(st);
           const isCompleted = st === 'completed';
-          const scoreText = typeof rev.last_score === 'number' ? `${Math.round(rev.last_score)}%` : 'Not scored yet';
+          const scoreText = typeof rev.last_score === 'number' ? `${Math.round(rev.last_score)}%` : t('label_not_scored_yet');
           const dateVal = getRevisionDateKey(rev) || todayKey;
           const isRescheduling = openRescheduleId === revId;
 
@@ -429,28 +432,29 @@ document.addEventListener('DOMContentLoaded', () => {
             <article class="card" style="padding:15px 16px; box-shadow:none; background:var(--bg);">
               <div style="display:flex; justify-content:space-between; align-items:flex-start; gap:8px; margin-bottom:8px;">
                 <h3 style="font-size:15px;">${escapeHtml(rev.topic_name)}</h3>
-                <span class="badge ${vis.badgeCls}">${vis.label}</span>
+                <span class="badge ${vis.badgeCls}">${escapeHtml(vis.label)}</span>
               </div>
 
               <div style="display:grid; gap:4px; margin-bottom:12px;" class="text-xs muted">
-                <div>📚 Study document: <strong>${escapeHtml(rev.material_title || 'Study Material')}</strong></div>
-                <div>📅 Scheduled date: <strong>${formatDisplayDate(getRevisionDateKey(rev))}</strong></div>
-                <div>🎯 Last performance: <strong>${escapeHtml(scoreText)}</strong></div>
+                <div>${escapeHtml(t('rev_study_doc'))} <strong>${escapeHtml(rev.material_title || t('label_study_material'))}</strong></div>
+                <div>${escapeHtml(t('rev_sched_date'))} <strong>${formatDisplayDate(getRevisionDateKey(rev))}</strong></div>
+                <div>${escapeHtml(t('rev_last_perf'))} <strong>${escapeHtml(scoreText)}</strong></div>
+                ${rev.reason ? `<div>${escapeHtml(t('rev_reason_lbl'))} <strong>${escapeHtml(rev.reason)}</strong></div>` : ''}
               </div>
 
               <div style="display:flex; gap:8px; flex-wrap:wrap; align-items:center;">
-                <a href="${quizHref}" class="btn btn-primary btn-sm rev-now-link" data-mat-id="${escapeHtml(rev.material_id || '')}" data-topic-id="${escapeHtml(rev.topic_id || '')}">Revise Now</a>
+                <a href="${quizHref}" class="btn btn-primary btn-sm rev-now-link" data-mat-id="${escapeHtml(rev.material_id || '')}" data-topic-id="${escapeHtml(rev.topic_id || '')}">${escapeHtml(t('rev_revise_now'))}</a>
                 ${isCompleted
-                  ? '<span class="badge badge-rev-completed">✓ Reviewed</span>'
-                  : `<button type="button" class="btn btn-soft btn-sm" data-complete-rev="${escapeHtml(revId)}">Mark as Completed</button>`}
-                <button type="button" class="btn btn-secondary btn-sm" data-reschedule-toggle="${escapeHtml(revId)}">${isRescheduling ? 'Cancel' : 'Reschedule'}</button>
+                  ? `<span class="badge badge-rev-completed">${escapeHtml(t('rev_reviewed'))}</span>`
+                  : `<button type="button" class="btn btn-soft btn-sm" data-complete-rev="${escapeHtml(revId)}">${escapeHtml(t('rev_mark_completed'))}</button>`}
+                <button type="button" class="btn btn-secondary btn-sm" data-reschedule-toggle="${escapeHtml(revId)}">${isRescheduling ? escapeHtml(t('btn_cancel')) : escapeHtml(t('rev_reschedule'))}</button>
               </div>
 
               ${isRescheduling ? `
                 <form class="rev-reschedule-form" data-reschedule-form="${escapeHtml(revId)}" style="margin-top:12px; padding-top:12px; border-top:1px solid var(--border); display:flex; gap:8px; flex-wrap:wrap; align-items:center;">
-                  <label class="sr-only" for="resched-date-${escapeHtml(revId)}">New revision date</label>
+                  <label class="sr-only" for="resched-date-${escapeHtml(revId)}">${escapeHtml(t('rev_new_date_label'))}</label>
                   <input id="resched-date-${escapeHtml(revId)}" type="date" class="input" value="${escapeHtml(dateVal)}" style="width:auto; min-width:155px; padding:7px 10px;">
-                  <button type="submit" class="btn btn-orange btn-sm">Save Date</button>
+                  <button type="submit" class="btn btn-orange btn-sm">${escapeHtml(t('btn_save_date'))}</button>
                 </form>
               ` : ''}
             </article>
@@ -498,19 +502,19 @@ document.addEventListener('DOMContentLoaded', () => {
     if (!target) return;
 
     btn.disabled = true;
-    const res = await API.completeRevision(revisionId);
+    const res = await API.completeRevision(revisionId, API.getPreferredLanguage());
     if (!res.ok) {
-      showToast(res.networkError ? 'Unable to reach the learning service right now.' : (res.error || 'Could not update revision status.'), 'error');
+      showToast(res.networkError ? t('err_service_unavailable') : (res.error || t('err_check_back')), 'error');
       btn.disabled = false;
       return;
     }
 
     target.status = (res.data && res.data.status) || 'completed';
     if (openRescheduleId === String(revisionId)) openRescheduleId = null;
-    confirmationNotice = `✓ Marked "${target.topic_name || 'Revision'}" as completed.`;
+    confirmationNotice = `✓ ${target.topic_name || ''} — ${t('rev_toast_completed')}`;
     try { localStorage.setItem('conceptiq_last_activity_at', String(Date.now())); } catch (_) {}
     renderAll();
-    showToast('Revision marked as completed.', 'success');
+    showToast(t('rev_toast_completed'), 'success');
   }
 
   async function handleRescheduleRevision(revisionId, newDate, submitBtn) {
@@ -519,15 +523,15 @@ document.addEventListener('DOMContentLoaded', () => {
 
     if (submitBtn) {
       submitBtn.disabled = true;
-      submitBtn.textContent = 'Saving...';
+      submitBtn.textContent = '...';
     }
 
-    const res = await API.rescheduleRevision(revisionId, newDate);
+    const res = await API.rescheduleRevision(revisionId, newDate, API.getPreferredLanguage());
     if (!res.ok) {
-      showToast(res.networkError ? 'Unable to reschedule right now.' : (res.error || 'Could not update the revision date.'), 'error');
+      showToast(res.networkError ? t('err_service_unavailable') : (res.error || t('err_check_back')), 'error');
       if (submitBtn) {
         submitBtn.disabled = false;
-        submitBtn.textContent = 'Save Date';
+        submitBtn.textContent = t('btn_save_date');
       }
       return;
     }
@@ -549,10 +553,10 @@ document.addEventListener('DOMContentLoaded', () => {
       viewMonth = parsed.getMonth();
     }
 
-    confirmationNotice = `✓ Rescheduled "${target.topic_name || 'Revision'}" to ${formatDisplayDate(nextDateKey)}.`;
+    confirmationNotice = `✓ ${target.topic_name || ''} → ${formatDisplayDate(nextDateKey)}`;
     try { localStorage.setItem('conceptiq_last_activity_at', String(Date.now())); } catch (_) {}
     renderAll();
-    showToast('Revision date updated.', 'success');
+    showToast(t('rev_toast_resched'), 'success');
   }
 
   function applyStatusFilter(status) {
@@ -588,7 +592,7 @@ document.addEventListener('DOMContentLoaded', () => {
     selectedDateListEl.innerHTML = '<div class="skeleton" style="height:160px;"></div>';
 
     const [revRes, matRes] = await Promise.all([
-      API.listRevisions(),
+      API.listRevisions({ language: API.getPreferredLanguage() }),
       API.listMaterials()
     ]);
 
@@ -602,7 +606,7 @@ document.addEventListener('DOMContentLoaded', () => {
 
     if (matRes.ok && matRes.data) {
       const materials = Array.isArray(matRes.data) ? matRes.data : (matRes.data.items || []);
-      materialFilter.innerHTML = '<option value="all">All study materials</option>' +
+      materialFilter.innerHTML = `<option value="all">${escapeHtml(t('label_all_study_materials'))}</option>` +
         materials.map((m) => `<option value="${escapeHtml(m.id)}">${escapeHtml(m.title)}</option>`).join('');
       if (activeMaterialId !== 'all' && materials.some((m) => String(m.id) === String(activeMaterialId))) {
         materialFilter.value = activeMaterialId;

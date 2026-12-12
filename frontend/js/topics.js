@@ -4,7 +4,7 @@
  */
 
 document.addEventListener('DOMContentLoaded', () => {
-  const { escapeHtml, formatDate, initShell } = window.ConceptIQUI;
+  const { t, escapeHtml, formatDate, initShell } = window.ConceptIQUI;
   const API = window.ConceptIQAPI;
 
   const materialSelect = document.getElementById('topics-material-select');
@@ -46,13 +46,16 @@ document.addEventListener('DOMContentLoaded', () => {
 
   function syncLangBadge(lang) {
     if (langBadgeEl) {
-      langBadgeEl.textContent = lang === 'hi' ? 'Hindi (हिन्दी)' : 'English';
+      langBadgeEl.textContent = lang === 'hi' ? t('lang_hi') : t('lang_en');
     }
   }
 
   initShell({
     onLanguageChange: (nextLang) => {
       syncLangBadge(nextLang);
+      if (materialSelect && materialSelect.options.length > 0) {
+        materialSelect.options[0].textContent = t('label_all_materials');
+      }
       loadTopicsOnly();
       if (selectedTopicId) loadTopicDetail(selectedTopicId);
     }
@@ -92,13 +95,13 @@ document.addEventListener('DOMContentLoaded', () => {
   function statusVisual(status) {
     switch (status) {
       case 'mastered':
-        return { label: 'Mastered', badgeCls: 'badge-green', color: '#245447', stroke: '#16834A', cardCls: 'topic-card-mastered' };
+        return { label: t('status_mastered'), badgeCls: 'badge-green', color: '#245447', stroke: '#16834A', cardCls: 'topic-card-mastered' };
       case 'developing':
-        return { label: 'Developing', badgeCls: 'badge-orange', color: '#63411F', stroke: '#F28C28', cardCls: 'topic-card-developing' };
+        return { label: t('status_developing'), badgeCls: 'badge-orange', color: '#63411F', stroke: '#F28C28', cardCls: 'topic-card-developing' };
       case 'needs_practice':
-        return { label: 'Needs Practice', badgeCls: 'badge-purple-soft', color: '#49345E', stroke: '#7C3AED', cardCls: 'topic-card-needs_practice' };
+        return { label: t('status_needs_practice'), badgeCls: 'badge-purple-soft', color: '#49345E', stroke: '#7C3AED', cardCls: 'topic-card-needs_practice' };
       default:
-        return { label: 'Not Tested', badgeCls: 'badge-blue-soft', color: '#244B5C', stroke: '#3B7A96', cardCls: 'topic-card-not_tested' };
+        return { label: t('status_not_tested'), badgeCls: 'badge-blue-soft', color: '#244B5C', stroke: '#3B7A96', cardCls: 'topic-card-not_tested' };
     }
   }
 
@@ -150,10 +153,10 @@ document.addEventListener('DOMContentLoaded', () => {
     const counts = getStatusCounts(scoped);
 
     const segments = [
-      { key: 'mastered', label: 'Mastered', color: '#245447', count: counts.mastered },
-      { key: 'developing', label: 'Developing', color: '#63411F', count: counts.developing },
-      { key: 'needs_practice', label: 'Needs Practice', color: '#49345E', count: counts.needs_practice },
-      { key: 'not_tested', label: 'Not Tested', color: '#244B5C', count: counts.not_tested }
+      { key: 'mastered', label: t('status_mastered'), color: '#245447', count: counts.mastered },
+      { key: 'developing', label: t('status_developing'), color: '#63411F', count: counts.developing },
+      { key: 'needs_practice', label: t('status_needs_practice'), color: '#49345E', count: counts.needs_practice },
+      { key: 'not_tested', label: t('status_not_tested'), color: '#244B5C', count: counts.not_tested }
     ];
 
     const r = 74;
@@ -175,7 +178,7 @@ document.addEventListener('DOMContentLoaded', () => {
       : `<circle cx="98" cy="98" r="${r}" fill="none" stroke="#E5EAE6" stroke-width="26" />`;
 
     const centerValue = backendAvailable ? String(total) : '—';
-    const centerLabel = backendAvailable ? (total === 1 ? 'Topic' : 'Topics') : 'Topics';
+    const centerLabel = total === 1 ? t('top_topic_word') : t('top_topics_word');
 
     doughnutEl.innerHTML = `
       <div class="doughnut-svg-box">
@@ -225,8 +228,8 @@ document.addEventListener('DOMContentLoaded', () => {
       masteryMapEl.innerHTML = `
         <div class="empty-state" style="min-height:260px; justify-content:center;">
           <span class="icon-box icon-box-green">🧠</span>
-          <h4>Concept Mastery Map</h4>
-          <p>Your extracted topics and subtopic connections will appear here.</p>
+          <h4>${escapeHtml(t('nav_topics'))}</h4>
+          <p>${escapeHtml(t('dash_no_topics_sub'))}</p>
         </div>
       `;
       return;
@@ -239,17 +242,17 @@ document.addEventListener('DOMContentLoaded', () => {
         masteryMapEl.innerHTML = `
           <div class="empty-state" style="min-height:260px; justify-content:center;">
             <span class="icon-box icon-box-green">📚</span>
-            <h4>Select a study material</h4>
-            <p>Choose a material from the dropdown above to inspect its extracted concepts.</p>
+            <h4>${escapeHtml(t('top_select_mat_title'))}</h4>
+            <p>${escapeHtml(t('top_select_mat_sub'))}</p>
           </div>
         `;
       } else {
         masteryMapEl.innerHTML = `
           <div class="empty-state" style="min-height:260px; justify-content:center;">
             <span class="icon-box icon-box-green">🧠</span>
-            <h4>No topics available yet</h4>
-            <p>Upload or process a study material to generate your interactive Concept Mastery Map.</p>
-            <a href="upload.html" class="btn btn-primary btn-sm">My Library →</a>
+            <h4>${escapeHtml(t('top_none_title'))}</h4>
+            <p>${escapeHtml(t('top_none_sub'))}</p>
+            <a href="upload.html" class="btn btn-primary btn-sm">${escapeHtml(t('dash_open_library'))}</a>
           </div>
         `;
       }
@@ -290,7 +293,7 @@ document.addEventListener('DOMContentLoaded', () => {
         const isSelected = String(topic.id) === String(selectedTopicId);
         const scoreLabel = typeof topic.mastery_score === 'number'
           ? `${Math.round(topic.mastery_score)}%`
-          : 'Not Tested';
+          : t('status_not_tested');
 
         nodes.push({
           kind: 'topic',
@@ -345,7 +348,7 @@ document.addEventListener('DOMContentLoaded', () => {
         fill: '#173D35',
         stroke: '#16834A',
         title: truncateLabel(group.title, 20),
-        sub: `${group.topics.length} ${group.topics.length === 1 ? 'topic' : 'topics'}`
+        sub: `${group.topics.length} ${group.topics.length === 1 ? t('top_topic_word').toLowerCase() : t('top_topics_word').toLowerCase()}`
       });
 
       topicAnchors.forEach((anchor) => {
@@ -474,8 +477,8 @@ document.addEventListener('DOMContentLoaded', () => {
       topicsListEl.innerHTML = `
         <div class="empty-state">
           <span class="icon-box icon-box-green">🧠</span>
-          <h4>Your topics</h4>
-          <p>Extracted topics and mastery progress will appear here.</p>
+          <h4>${escapeHtml(t('top_list_heading'))}</h4>
+          <p>${escapeHtml(t('dash_no_topics_sub'))}</p>
         </div>
       `;
       return;
@@ -489,16 +492,16 @@ document.addEventListener('DOMContentLoaded', () => {
       if (materialsCache.length > 0 && !selectedMaterialId) {
         topicsListEl.innerHTML = `
           <div class="empty-state">
-            <h4>Select a study material</h4>
-            <p>Choose a study material above to view its topics.</p>
+            <h4>${escapeHtml(t('top_select_mat_title'))}</h4>
+            <p>${escapeHtml(t('top_select_mat_sub'))}</p>
           </div>
         `;
       } else {
         topicsListEl.innerHTML = `
           <div class="empty-state">
-            <h4>No topics available yet</h4>
-            <p>Upload or paste study material to extract concepts.</p>
-            <a href="upload.html" class="btn btn-primary btn-sm">My Library →</a>
+            <h4>${escapeHtml(t('top_none_title'))}</h4>
+            <p>${escapeHtml(t('top_none_sub'))}</p>
+            <a href="upload.html" class="btn btn-primary btn-sm">${escapeHtml(t('dash_open_library'))}</a>
           </div>
         `;
       }
@@ -508,8 +511,8 @@ document.addEventListener('DOMContentLoaded', () => {
     if (!filtered.length) {
       topicsListEl.innerHTML = `
         <div class="empty-state">
-          <h4>No matching topics</h4>
-          <p>Try clearing your search or switching mastery filters.</p>
+          <h4>${escapeHtml(t('top_match_none_title'))}</h4>
+          <p>${escapeHtml(t('top_match_none_sub'))}</p>
         </div>
       `;
       return;
@@ -517,27 +520,27 @@ document.addEventListener('DOMContentLoaded', () => {
 
     topicsListEl.innerHTML = `
       <div class="topics-cards-grid">
-        ${filtered.map((t) => {
-          const st = normalizeStatus(t);
+        ${filtered.map((tItem) => {
+          const st = normalizeStatus(tItem);
           const vis = statusVisual(st);
-          const isSelected = String(t.id) === String(selectedTopicId);
-          const subs = getSubtopics(t);
-          const matTitle = getMaterialTitle(t);
-          const hasScore = typeof t.mastery_score === 'number';
-          const pct = hasScore ? Math.round(t.mastery_score) : null;
-          const matId = encodeURIComponent(t.material_id || selectedMaterialId || '');
-          const topId = encodeURIComponent(t.id);
+          const isSelected = String(tItem.id) === String(selectedTopicId);
+          const subs = getSubtopics(tItem);
+          const matTitle = getMaterialTitle(tItem);
+          const hasScore = typeof tItem.mastery_score === 'number';
+          const pct = hasScore ? Math.round(tItem.mastery_score) : null;
+          const matId = encodeURIComponent(tItem.material_id || selectedMaterialId || '');
+          const topId = encodeURIComponent(tItem.id);
 
           return `
-            <article class="topic-card ${vis.cardCls} ${isSelected ? 'is-selected' : ''}" data-topic-card="${escapeHtml(t.id)}">
+            <article class="topic-card ${vis.cardCls} ${isSelected ? 'is-selected' : ''}" data-topic-card="${escapeHtml(tItem.id)}">
               <div>
                 <div style="display:flex; justify-content:space-between; align-items:flex-start; gap:8px; margin-bottom:8px;">
-                  <span class="badge ${vis.badgeCls}">${vis.label}</span>
-                  <span class="text-xs" style="font-weight:700; color:${vis.color};">${pct !== null ? `${pct}%` : 'Not Tested'}</span>
+                  <span class="badge ${vis.badgeCls}">${escapeHtml(vis.label)}</span>
+                  <span class="text-xs" style="font-weight:700; color:${vis.color};">${pct !== null ? `${pct}%` : escapeHtml(t('status_not_tested'))}</span>
                 </div>
-                <h3 style="font-size:15.5px; color:#173D35; margin-bottom:4px;">${escapeHtml(t.name)}</h3>
+                <h3 style="font-size:15.5px; color:#173D35; margin-bottom:4px;">${escapeHtml(tItem.name)}</h3>
                 <div class="text-xs muted" style="margin-bottom:8px;">
-                  ${matTitle ? `📚 ${escapeHtml(matTitle)} · ` : ''}${subs.length} ${subs.length === 1 ? 'subtopic' : 'subtopics'}
+                  ${matTitle ? `📚 ${escapeHtml(matTitle)} · ` : ''}${subs.length} ${subs.length === 1 ? escapeHtml(t('top_subtopic_single')) : escapeHtml(t('top_subtopic_plural'))}
                 </div>
                 ${pct !== null ? `
                   <div class="progress-track" style="height:7px; background:rgba(255,255,255,0.8);">
@@ -547,8 +550,8 @@ document.addEventListener('DOMContentLoaded', () => {
               </div>
 
               <div style="display:flex; gap:8px; flex-wrap:wrap;">
-                <button type="button" class="btn btn-secondary btn-sm" data-view-details="${escapeHtml(t.id)}">View Details</button>
-                <a href="quiz.html?materialId=${matId}&topicId=${topId}&autostart=1" class="btn btn-primary btn-sm" data-practice-link="${escapeHtml(t.id)}" data-practice-mat="${escapeHtml(t.material_id || selectedMaterialId || '')}">Practice Lab</a>
+                <button type="button" class="btn btn-secondary btn-sm" data-view-details="${escapeHtml(tItem.id)}">${escapeHtml(t('top_view_details'))}</button>
+                <a href="quiz.html?materialId=${matId}&topicId=${topId}&autostart=1" class="btn btn-primary btn-sm" data-practice-link="${escapeHtml(tItem.id)}" data-practice-mat="${escapeHtml(tItem.material_id || selectedMaterialId || '')}">${escapeHtml(t('nav_quiz'))}</a>
               </div>
             </article>
           `;
@@ -582,10 +585,8 @@ document.addEventListener('DOMContentLoaded', () => {
     detailPanelEl.innerHTML = `
       <div class="empty-state">
         <span class="icon-box icon-box-green">🧠</span>
-        <h4>Select a topic</h4>
-        <p>${backendAvailable
-          ? 'Click a node on the Concept Mastery Map or a topic card to inspect details.'
-          : 'Select an extracted topic to inspect subtopics, key points, and practice actions.'}</p>
+        <h4>${escapeHtml(t('top_sel_topic_title'))}</h4>
+        <p>${escapeHtml(t('top_sel_topic_sub'))}</p>
       </div>
     `;
   }
@@ -619,8 +620,11 @@ document.addEventListener('DOMContentLoaded', () => {
     const matTitle = getMaterialTitle(topic);
     const scoreText = typeof topic.mastery_score === 'number'
       ? `${Math.round(topic.mastery_score)}%`
-      : 'Not Tested';
-    const askQuestion = encodeURIComponent(`Explain ${topic.name} clearly with key details from my notes.`);
+      : t('status_not_tested');
+    const askPromptText = lang === 'hi'
+      ? `मेरे नोट्स से "${topic.name}" को मुख्य बिंदुओं के साथ सरल भाषा में समझाएं।`
+      : `Explain ${topic.name} clearly with key details from my notes.`;
+    const askQuestion = encodeURIComponent(askPromptText);
 
     const hasPrevPractice = typeof topic.last_score === 'number'
       || typeof topic.attempts_count === 'number'
@@ -630,21 +634,21 @@ document.addEventListener('DOMContentLoaded', () => {
       <div style="display:grid; gap:15px;">
         <div>
           <div style="display:flex; gap:8px; align-items:center; flex-wrap:wrap; margin-bottom:8px;">
-            <span class="badge ${vis.badgeCls}">${vis.label}</span>
+            <span class="badge ${vis.badgeCls}">${escapeHtml(vis.label)}</span>
             <span class="badge badge-neutral">${escapeHtml(scoreText)}</span>
           </div>
           <h3 style="font-size:19px; color:#173D35; margin-bottom:4px;">${escapeHtml(topic.name)}</h3>
-          ${matTitle ? `<div class="text-xs muted">📚 ${escapeHtml(matTitle)}${topic.source_pages ? ` • Pages ${escapeHtml(topic.source_pages)}` : ''}</div>` : ''}
+          ${matTitle ? `<div class="text-xs muted">📚 ${escapeHtml(matTitle)}${topic.source_pages ? ` • ${escapeHtml(t('label_pages'))} ${escapeHtml(topic.source_pages)}` : ''}</div>` : ''}
         </div>
 
         <div class="card card-green-tint" style="padding:13px 15px; box-shadow:none;">
-          <div class="eyebrow">Concept Summary (${lang === 'hi' ? 'Hindi' : 'English'})</div>
-          <p class="text-sm">${escapeHtml(topic.explanation || topic.summary || 'Summary available once extracted from your notes.')}</p>
+          <div class="eyebrow">${escapeHtml(t('top_summary_eyebrow'))} (${lang === 'hi' ? escapeHtml(t('lang_hi_short')) : escapeHtml(t('lang_en'))})</div>
+          <p class="text-sm">${escapeHtml(topic.explanation || topic.summary || t('top_summary_fallback'))}</p>
         </div>
 
         ${subtopics.length ? `
           <div>
-            <h4 style="font-size:13.5px; margin-bottom:8px; color:#173D35;">Subtopics (${subtopics.length})</h4>
+            <h4 style="font-size:13.5px; margin-bottom:8px; color:#173D35;">${escapeHtml(t('top_subtopics_hdr'))} (${subtopics.length})</h4>
             <div style="display:flex; gap:7px; flex-wrap:wrap;">
               ${subtopics.map((sub) => `<span class="badge badge-neutral">${escapeHtml(typeof sub === 'string' ? sub : (sub.name || sub.title))}</span>`).join('')}
             </div>
@@ -653,7 +657,7 @@ document.addEventListener('DOMContentLoaded', () => {
 
         ${keyPoints.length ? `
           <div>
-            <h4 style="font-size:13.5px; margin-bottom:8px; color:#173D35;">Key Points from Notes</h4>
+            <h4 style="font-size:13.5px; margin-bottom:8px; color:#173D35;">${escapeHtml(t('top_keypoints_hdr'))}</h4>
             <ul style="margin:0; padding-left:18px; display:grid; gap:5px;" class="text-xs muted">
               ${keyPoints.map((pt) => `<li>${escapeHtml(pt)}</li>`).join('')}
             </ul>
@@ -662,18 +666,18 @@ document.addEventListener('DOMContentLoaded', () => {
 
         ${hasPrevPractice ? `
           <div class="card" style="background:var(--bg); padding:12px 14px; box-shadow:none;">
-            <h4 style="font-size:13px; margin-bottom:6px; color:#173D35;">Previous Practice Performance</h4>
+            <h4 style="font-size:13px; margin-bottom:6px; color:#173D35;">${escapeHtml(t('top_prev_perf_hdr'))}</h4>
             <div style="display:flex; gap:12px; flex-wrap:wrap;" class="text-xs muted">
-              ${typeof topic.last_score === 'number' ? `<span>Last score: <strong>${Math.round(topic.last_score)}%</strong></span>` : ''}
-              ${typeof topic.attempts_count === 'number' ? `<span>Attempts: <strong>${topic.attempts_count}</strong></span>` : ''}
-              ${topic.last_practiced_at ? `<span>Last practiced: <strong>${formatDate(topic.last_practiced_at)}</strong></span>` : ''}
+              ${typeof topic.last_score === 'number' ? `<span>${escapeHtml(t('top_last_score'))} <strong>${Math.round(topic.last_score)}%</strong></span>` : ''}
+              ${typeof topic.attempts_count === 'number' ? `<span>${escapeHtml(t('top_attempts'))} <strong>${topic.attempts_count}</strong></span>` : ''}
+              ${topic.last_practiced_at ? `<span>${escapeHtml(t('top_last_practiced'))} <strong>${formatDate(topic.last_practiced_at)}</strong></span>` : ''}
             </div>
           </div>
         ` : ''}
 
         <div style="display:flex; gap:8px; flex-wrap:wrap; padding-top:4px;">
-          <a href="quiz.html?materialId=${encodeURIComponent(matId)}&topicId=${encodeURIComponent(topic.id)}&autostart=1" class="btn btn-primary btn-sm" id="detail-practice-btn">✍️ Practice Lab</a>
-          <a href="ask.html?materialId=${encodeURIComponent(matId)}&q=${askQuestion}" class="btn btn-orange-soft btn-sm" id="detail-ask-btn">💬 Ask Your Notes</a>
+          <a href="quiz.html?materialId=${encodeURIComponent(matId)}&topicId=${encodeURIComponent(topic.id)}&autostart=1" class="btn btn-primary btn-sm" id="detail-practice-btn">✍️ ${escapeHtml(t('nav_quiz'))}</a>
+          <a href="ask.html?materialId=${encodeURIComponent(matId)}&q=${askQuestion}" class="btn btn-orange-soft btn-sm" id="detail-ask-btn">💬 ${escapeHtml(t('nav_ask'))}</a>
         </div>
       </div>
     `;
@@ -738,7 +742,7 @@ document.addEventListener('DOMContentLoaded', () => {
       materialsCache.forEach((m) => {
         if (m && m.id) materialTitleById.set(String(m.id), m.title || '');
       });
-      materialSelect.innerHTML = '<option value="">All Materials</option>' +
+      materialSelect.innerHTML = `<option value="">${escapeHtml(t('label_all_materials'))}</option>` +
         materialsCache.map((m) => `<option value="${escapeHtml(m.id)}">${escapeHtml(m.title)}</option>`).join('');
       if (selectedMaterialId && materialsCache.some((m) => String(m.id) === String(selectedMaterialId))) {
         materialSelect.value = selectedMaterialId;

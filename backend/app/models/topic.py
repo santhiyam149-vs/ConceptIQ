@@ -27,11 +27,19 @@ class Topic(UUIDPrimaryKeyMixin, TimestampMixin, Base):
         index=True,
     )
     name: Mapped[str] = mapped_column(String(255), nullable=False)
+    name_en: Mapped[str | None] = mapped_column(String(255), nullable=True)
+    name_hi: Mapped[str | None] = mapped_column(String(255), nullable=True)
     summary: Mapped[str | None] = mapped_column(Text, nullable=True)
+    summary_en: Mapped[str | None] = mapped_column(Text, nullable=True)
+    summary_hi: Mapped[str | None] = mapped_column(Text, nullable=True)
     explanation_en: Mapped[str | None] = mapped_column(Text, nullable=True)
     explanation_hi: Mapped[str | None] = mapped_column(Text, nullable=True)
     key_points: Mapped[list[str] | None] = mapped_column(JSON, nullable=True)
+    key_points_en: Mapped[list[str] | None] = mapped_column(JSON, nullable=True)
+    key_points_hi: Mapped[list[str] | None] = mapped_column(JSON, nullable=True)
     common_mistakes: Mapped[list[str] | None] = mapped_column(JSON, nullable=True)
+    common_mistakes_en: Mapped[list[str] | None] = mapped_column(JSON, nullable=True)
+    common_mistakes_hi: Mapped[list[str] | None] = mapped_column(JSON, nullable=True)
     source_page_start: Mapped[int | None] = mapped_column(Integer, nullable=True)
     source_page_end: Mapped[int | None] = mapped_column(Integer, nullable=True)
     source_chunk_ids: Mapped[list[str] | None] = mapped_column(JSON, nullable=True)
@@ -69,6 +77,41 @@ class Topic(UUIDPrimaryKeyMixin, TimestampMixin, Base):
         back_populates="topic",
     )
 
+    def localized_name(self, language: str = "en") -> str:
+        """Return topic name in requested language with safe fallback."""
+        lang = (language or "en").strip().lower()
+        if lang == "hi":
+            return self.name_hi or self.name or self.name_en or ""
+        return self.name_en or self.name or self.name_hi or ""
+
+    def localized_summary(self, language: str = "en") -> str | None:
+        """Return topic summary in requested language with safe fallback."""
+        lang = (language or "en").strip().lower()
+        if lang == "hi":
+            return self.summary_hi or self.summary or self.summary_en
+        return self.summary_en or self.summary or self.summary_hi
+
+    def localized_explanation(self, language: str = "en") -> str | None:
+        """Return topic explanation in requested language with safe fallback."""
+        lang = (language or "en").strip().lower()
+        if lang == "hi":
+            return self.explanation_hi or self.explanation_en or self.summary_hi or self.summary
+        return self.explanation_en or self.summary_en or self.summary or self.explanation_hi
+
+    def localized_key_points(self, language: str = "en") -> list[str]:
+        """Return topic key points in requested language with safe fallback."""
+        lang = (language or "en").strip().lower()
+        if lang == "hi":
+            return list(self.key_points_hi or self.key_points or self.key_points_en or [])
+        return list(self.key_points_en or self.key_points or self.key_points_hi or [])
+
+    def localized_common_mistakes(self, language: str = "en") -> list[str]:
+        """Return common mistakes in requested language with safe fallback."""
+        lang = (language or "en").strip().lower()
+        if lang == "hi":
+            return list(self.common_mistakes_hi or self.common_mistakes or self.common_mistakes_en or [])
+        return list(self.common_mistakes_en or self.common_mistakes or self.common_mistakes_hi or [])
+
 
 class Subtopic(UUIDPrimaryKeyMixin, TimestampMixin, Base):
     """Represents a granular subtopic belonging to a parent topic."""
@@ -82,7 +125,11 @@ class Subtopic(UUIDPrimaryKeyMixin, TimestampMixin, Base):
         index=True,
     )
     name: Mapped[str] = mapped_column(String(255), nullable=False)
+    name_en: Mapped[str | None] = mapped_column(String(255), nullable=True)
+    name_hi: Mapped[str | None] = mapped_column(String(255), nullable=True)
     summary: Mapped[str | None] = mapped_column(Text, nullable=True)
+    summary_en: Mapped[str | None] = mapped_column(Text, nullable=True)
+    summary_hi: Mapped[str | None] = mapped_column(Text, nullable=True)
     page_number: Mapped[int | None] = mapped_column(Integer, nullable=True)
     source_chunk_ids: Mapped[list[str] | None] = mapped_column(JSON, nullable=True)
     order_index: Mapped[int] = mapped_column(Integer, nullable=False, default=0)
@@ -95,3 +142,17 @@ class Subtopic(UUIDPrimaryKeyMixin, TimestampMixin, Base):
         "PracticeQuestion",
         back_populates="subtopic",
     )
+
+    def localized_name(self, language: str = "en") -> str:
+        """Return subtopic name in requested language with safe fallback."""
+        lang = (language or "en").strip().lower()
+        if lang == "hi":
+            return self.name_hi or self.name or self.name_en or ""
+        return self.name_en or self.name or self.name_hi or ""
+
+    def localized_summary(self, language: str = "en") -> str | None:
+        """Return subtopic summary in requested language with safe fallback."""
+        lang = (language or "en").strip().lower()
+        if lang == "hi":
+            return self.summary_hi or self.summary or self.summary_en
+        return self.summary_en or self.summary or self.summary_hi

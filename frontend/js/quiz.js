@@ -3,7 +3,7 @@
  */
 
 document.addEventListener('DOMContentLoaded', () => {
-  const { escapeHtml, showToast, initShell } = window.ConceptIQUI;
+  const { t, escapeHtml, showToast, initShell } = window.ConceptIQUI;
   const API = window.ConceptIQAPI;
 
   const SESSION_STATE_KEY = 'conceptiq_practice_session';
@@ -74,6 +74,31 @@ document.addEventListener('DOMContentLoaded', () => {
     }
   }
 
+  function formatDifficultyLabel(value) {
+    const key = String(value || 'adaptive').trim().toLowerCase().replace(/[\s-]+/g, '_');
+    const map = {
+      adaptive: 'diff_adaptive',
+      easy: 'diff_easy',
+      foundational: 'diff_easy',
+      medium: 'diff_medium',
+      intermediate: 'diff_medium',
+      hard: 'diff_hard',
+      advanced: 'diff_hard'
+    };
+    return map[key] ? t(map[key]) : formatLabel(value, DIFFICULTY_LABELS, t('diff_adaptive'));
+  }
+
+  function formatQuestionTypeLabel(value) {
+    const key = String(value || 'concept_explanation').trim().toLowerCase().replace(/[\s-]+/g, '_');
+    const map = {
+      concept_explanation: 'qtype_concept_explanation',
+      application: 'qtype_application',
+      comparison: 'qtype_comparison',
+      scenario_based: 'qtype_scenario_based'
+    };
+    return map[key] ? t(map[key]) : formatLabel(value, QUESTION_TYPE_LABELS, t('qtype_concept_explanation'));
+  }
+
   function formatLabel(value, labelMap, fallback) {
     if (!value) return fallback;
     const key = String(value).trim().toLowerCase().replace(/[\s-]+/g, '_');
@@ -98,7 +123,7 @@ document.addEventListener('DOMContentLoaded', () => {
     if (topbarConceptMapLink) topbarConceptMapLink.href = url;
     if (pageConceptMapLink) {
       pageConceptMapLink.href = url;
-      pageConceptMapLink.textContent = topId ? '← Back to Topic in Concept Map' : '← Back to Concept Map';
+      pageConceptMapLink.textContent = topId ? t('prac_back_topic') : t('prac_back_map');
     }
   }
 
@@ -135,15 +160,17 @@ document.addEventListener('DOMContentLoaded', () => {
   let activeSessionIndex = -1;
 
   function formatLanguageName(lang) {
-    return lang === 'hi' ? 'Hindi (हिन्दी)' : 'English';
+    return lang === 'hi' ? t('lang_hi') : t('lang_en');
   }
 
   function syncSessionLanguageNotice(selectedLang) {
     if (activeSessionIndex < 0 || !sessionEntries[activeSessionIndex]) return;
     const entryLang = sessionEntries[activeSessionIndex].language || 'en';
     if (selectedLang !== entryLang) {
-      contextStatusEl.innerHTML = `<span class="text-xs muted">Learning content language set to <strong>${escapeHtml(formatLanguageName(selectedLang))}</strong> for upcoming questions. Active question remains in <strong>${escapeHtml(formatLanguageName(entryLang))}</strong>.</span>`;
-    } else if (contextStatusEl.textContent.includes('Learning content language set to')) {
+      contextStatusEl.innerHTML = selectedLang === 'hi'
+        ? `<span class="text-xs muted">आगामी प्रश्नों और उत्तर मूल्यांकन की भाषा <strong>${escapeHtml(formatLanguageName(selectedLang))}</strong> चुनी गई है।</span>`
+        : `<span class="text-xs muted">Upcoming questions &amp; feedback language set to <strong>${escapeHtml(formatLanguageName(selectedLang))}</strong>.</span>`;
+    } else if (contextStatusEl.textContent) {
       contextStatusEl.innerHTML = '';
     }
   }
@@ -152,9 +179,23 @@ document.addEventListener('DOMContentLoaded', () => {
     onLanguageChange: (lang) => {
       languageSelect.value = lang;
       saveSessionState();
+      syncConceptMapLinks();
       syncSessionLanguageNotice(lang);
+      if (materialSelect && materialSelect.options.length > 0) {
+        materialSelect.options[0].textContent = t('prac_select_mat');
+      }
+      if (topicSelect && topicSelect.options.length > 0) {
+        topicSelect.options[0].textContent = t('label_all_topics');
+      }
       if (materialSelect.value) {
         loadTopicsForMaterial(materialSelect.value);
+      } else if (materialSelect.options.length <= 1 && contextStatusEl.textContent) {
+        contextStatusEl.innerHTML = `<span class="text-xs muted">${escapeHtml(t('prac_no_materials'))}</span>`;
+      }
+      if (activeSessionIndex >= 0) {
+        selectSessionEntry(activeSessionIndex);
+      } else {
+        renderSessionList();
       }
     }
   });
@@ -162,9 +203,9 @@ document.addEventListener('DOMContentLoaded', () => {
   syncConceptMapLinks(preMaterialId, preTopicId);
 
   function renderSessionList() {
-    sessionCountBadge.textContent = `${sessionEntries.length} in session`;
+    sessionCountBadge.textContent = `${sessionEntries.length} ${t('prac_in_session')}`;
     if (!sessionEntries.length) {
-      sessionListEl.innerHTML = '<p class="text-sm muted">Questions you generate in this session stay listed here so you can review them anytime.</p>';
+      sessionListEl.innerHTML = `<p class="text-sm muted">${escapeHtml(t('prac_session_empty'))}</p>`;
       return;
     }
 
@@ -179,7 +220,7 @@ document.addEventListener('DOMContentLoaded', () => {
                 <span style="font-weight:700; font-size:13.5px;">Q${idx + 1}. ${escapeHtml(entry.question.prompt || entry.question.question || '')}</span>
                 ${hasScore
                   ? `<span class="badge ${entry.feedback.score >= 70 ? 'badge-green' : 'badge-orange'}">${Math.round(entry.feedback.score)}%</span>`
-                  : '<span class="badge badge-neutral">Unanswered</span>'}
+                  : `<span class="badge badge-neutral">${escapeHtml(t('prac_unanswered'))}</span>`}
               </div>
             </button>
           `;
@@ -200,8 +241,8 @@ document.addEventListener('DOMContentLoaded', () => {
       feedbackContainer.innerHTML = `
         <div class="empty-state">
           <span class="icon-box icon-box-orange">🎯</span>
-          <h4>Awaiting your answer</h4>
-          <p>Submit an answer to inspect your score, correct points, missing points, misconception check, feedback, and source citation.</p>
+          <h4>${escapeHtml(t('prac_awaiting_title'))}</h4>
+          <p>${escapeHtml(t('prac_awaiting_sub'))}</p>
         </div>
       `;
       return;
@@ -217,17 +258,23 @@ document.addEventListener('DOMContentLoaded', () => {
       ? fb.page_number
       : (fb.source_page !== undefined && fb.source_page !== null && fb.source_page !== '' ? fb.source_page : null);
 
+    const activeLang = API.getPreferredLanguage();
     const matId = materialSelect.value || (questionObj && questionObj.material_id) || '';
     const topId = topicSelect.value || (questionObj && questionObj.topic_id) || '';
-    const askConceptQuery = encodeURIComponent(`Help me understand: ${(questionObj && (questionObj.topic_name || questionObj.prompt || questionObj.question)) || ''}`);
+    const askSubject = (questionObj && (questionObj.topic_name || questionObj.prompt || questionObj.question)) || '';
+    const askConceptQuery = encodeURIComponent(
+      activeLang === 'hi'
+        ? `मेरे नोट्स से इसे समझने में मदद करें: ${askSubject}`
+        : `Help me understand: ${askSubject}`
+    );
 
     feedbackContainer.innerHTML = `
       <div style="display:grid; gap:12px;">
         <!-- 1. Score -->
         <div class="card ${score !== null && score >= 70 ? 'card-green-tint' : 'card-orange-tint'}" style="padding:14px; box-shadow:none;">
           <div style="display:flex; justify-content:space-between; align-items:center; margin-bottom:${score !== null ? '8px' : '0'};">
-            <span style="font-weight:700; font-size:14px;">🎯 Score</span>
-            <span class="badge ${score !== null && score >= 70 ? 'badge-green' : 'badge-orange'}">${score !== null ? `${score}%` : 'Evaluated'}</span>
+            <span style="font-weight:700; font-size:14px;">${escapeHtml(t('prac_score'))}</span>
+            <span class="badge ${score !== null && score >= 70 ? 'badge-green' : 'badge-orange'}">${score !== null ? `${score}%` : escapeHtml(t('prac_evaluated'))}</span>
           </div>
           ${score !== null ? `
             <div class="progress-track">
@@ -238,58 +285,58 @@ document.addEventListener('DOMContentLoaded', () => {
 
         <!-- 2. Correct Points -->
         <div style="padding:12px 14px; border-radius:10px; background:#F3FAF6; border:1px solid #D5EBDD;">
-          <div style="font-weight:700; font-size:13px; color:var(--green); margin-bottom:6px;">✅ Correct Points</div>
+          <div style="font-weight:700; font-size:13px; color:var(--green); margin-bottom:6px;">${escapeHtml(t('prac_correct_pts'))}</div>
           ${correctPoints.length ? `
             <ul style="margin:0; padding-left:18px; display:grid; gap:4px;" class="text-xs">
               ${correctPoints.map((pt) => `<li>${escapeHtml(pt)}</li>`).join('')}
             </ul>
-          ` : '<p class="text-xs muted">No correct points recorded for this answer.</p>'}
+          ` : `<p class="text-xs muted">${escapeHtml(t('prac_no_correct_pts'))}</p>`}
         </div>
 
         <!-- 3. Missing Points -->
         <div style="padding:12px 14px; border-radius:10px; background:#FFF8EE; border:1px solid #F7DFBE;">
-          <div style="font-weight:700; font-size:13px; color:#B45309; margin-bottom:6px;">❗ Missing Points</div>
+          <div style="font-weight:700; font-size:13px; color:#B45309; margin-bottom:6px;">${escapeHtml(t('prac_missing_pts'))}</div>
           ${missingPoints.length ? `
             <ul style="margin:0; padding-left:18px; display:grid; gap:4px;" class="text-xs">
               ${missingPoints.map((pt) => `<li>${escapeHtml(pt)}</li>`).join('')}
             </ul>
-          ` : '<p class="text-xs muted">No missing key points noted.</p>'}
+          ` : `<p class="text-xs muted">${escapeHtml(t('prac_no_missing_pts'))}</p>`}
         </div>
 
         <!-- 4. Misconception Detected -->
         <div class="card ${misconception ? 'card-orange-tint' : ''}" style="padding:12px 14px; box-shadow:none; ${misconception ? '' : 'background:var(--bg);'}">
-          <div style="font-weight:700; font-size:13px; color:${misconception ? '#9A3412' : 'var(--text)'}; margin-bottom:4px;">🔍 Misconception Detected</div>
+          <div style="font-weight:700; font-size:13px; color:${misconception ? '#9A3412' : 'var(--text)'}; margin-bottom:4px;">${escapeHtml(t('prac_misconception'))}</div>
           ${misconception
             ? `<p class="text-xs" style="color:#7C2D12;">${escapeHtml(misconception)}</p>`
-            : '<p class="text-xs muted">No specific misconception detected in this answer.</p>'}
+            : `<p class="text-xs muted">${escapeHtml(t('prac_no_misconception'))}</p>`}
         </div>
 
         <!-- 5. Improvement Feedback -->
         <div style="padding:12px 14px; border-radius:10px; background:#FFFFFF; border:1px solid var(--border);">
-          <div style="font-weight:700; font-size:13px; margin-bottom:4px;">💡 Improvement Feedback</div>
+          <div style="font-weight:700; font-size:13px; margin-bottom:4px;">${escapeHtml(t('prac_feedback'))}</div>
           ${improvement
             ? `<p class="text-xs muted">${escapeHtml(improvement)}</p>`
-            : '<p class="text-xs muted">No additional improvement note provided.</p>'}
+            : `<p class="text-xs muted">${escapeHtml(t('prac_no_feedback'))}</p>`}
         </div>
 
         <!-- 6. Supporting Source Quote -->
         <div style="padding:12px 14px; border-radius:10px; background:var(--bg); border:1px solid var(--border);">
-          <div style="font-weight:700; font-size:12.5px; margin-bottom:6px;">💬 Supporting Source Quote</div>
+          <div style="font-weight:700; font-size:12.5px; margin-bottom:6px;">${escapeHtml(t('prac_quote'))}</div>
           ${supportingQuote
             ? `<blockquote class="citation-quote" style="margin:0; font-size:12.5px;">${escapeHtml(supportingQuote)}</blockquote>`
-            : '<p class="text-xs muted">No supporting quote returned for this evaluation.</p>'}
+            : `<p class="text-xs muted">${escapeHtml(t('prac_no_quote'))}</p>`}
         </div>
 
         <!-- 7. Source Page Number -->
         <div style="display:flex; justify-content:space-between; align-items:center; gap:8px; padding:10px 14px; border-radius:10px; background:var(--bg); border:1px solid var(--border);">
-          <span style="font-weight:700; font-size:12.5px;">📖 Source Page Number</span>
-          <span class="badge badge-neutral">${pageNumber !== null ? `Page ${escapeHtml(pageNumber)}` : 'Not specified'}</span>
+          <span style="font-weight:700; font-size:12.5px;">${escapeHtml(t('prac_source_page'))}</span>
+          <span class="badge badge-neutral">${pageNumber !== null ? `${escapeHtml(t('label_page'))} ${escapeHtml(pageNumber)}` : escapeHtml(t('label_not_specified'))}</span>
         </div>
 
         <div style="display:flex; gap:8px; flex-wrap:wrap; padding-top:4px;">
-          <a href="${buildConceptMapUrl(matId, topId)}" class="btn btn-secondary btn-sm">🧠 View in Concept Map</a>
-          <a href="ask.html?materialId=${encodeURIComponent(matId)}&q=${askConceptQuery}" class="btn btn-secondary btn-sm">💬 Ask Your Notes</a>
-          <a href="revision.html" class="btn btn-orange-soft btn-sm">📅 Revision Planner</a>
+          <a href="${buildConceptMapUrl(matId, topId)}" class="btn btn-secondary btn-sm">${escapeHtml(t('prac_view_map'))}</a>
+          <a href="ask.html?materialId=${encodeURIComponent(matId)}&q=${askConceptQuery}" class="btn btn-secondary btn-sm">💬 ${escapeHtml(t('nav_ask'))}</a>
+          <a href="revision.html" class="btn btn-orange-soft btn-sm">📅 ${escapeHtml(t('nav_revision'))}</a>
         </div>
       </div>
     `;
@@ -301,8 +348,8 @@ document.addEventListener('DOMContentLoaded', () => {
     const entry = sessionEntries[idx];
     const q = entry.question;
 
-    const qTypeLabel = formatLabel(q.question_type || questionTypeSelect.value, QUESTION_TYPE_LABELS, 'Concept Explanation');
-    const diffLabel = formatLabel(q.difficulty || difficultySelect.value, DIFFICULTY_LABELS, 'Adaptive');
+    const qTypeLabel = formatQuestionTypeLabel(q.question_type || questionTypeSelect.value);
+    const diffLabel = formatDifficultyLabel(q.difficulty || difficultySelect.value);
     const qLangLabel = formatLanguageName(entry.language || q.language || languageSelect.value);
     metaBadgesEl.innerHTML = `
       <span class="badge badge-green">${escapeHtml(diffLabel)}</span>
@@ -328,7 +375,7 @@ document.addEventListener('DOMContentLoaded', () => {
   }
 
   async function loadTopicsForMaterial(materialId) {
-    topicSelect.innerHTML = '<option value="">All topics</option>';
+    topicSelect.innerHTML = `<option value="">${escapeHtml(t('label_all_topics'))}</option>`;
     if (!materialId) {
       syncConceptMapLinks('', '');
       return;
@@ -337,8 +384,8 @@ document.addEventListener('DOMContentLoaded', () => {
     const res = await API.listTopics({ materialId, language: languageSelect.value });
     if (res.ok) {
       const topics = Array.isArray(res.data) ? res.data : (res.data && res.data.items) || [];
-      topicSelect.innerHTML = '<option value="">All topics</option>' +
-        topics.map((t) => `<option value="${escapeHtml(t.id)}">${escapeHtml(t.name)}</option>`).join('');
+      topicSelect.innerHTML = `<option value="">${escapeHtml(t('label_all_topics'))}</option>` +
+        topics.map((tp) => `<option value="${escapeHtml(tp.id)}">${escapeHtml(tp.name)}</option>`).join('');
       if (preTopicId && topics.some((t) => String(t.id) === String(preTopicId))) {
         topicSelect.value = preTopicId;
         API.setSelectedTopicId(preTopicId);
@@ -347,7 +394,7 @@ document.addEventListener('DOMContentLoaded', () => {
         API.setSelectedTopicId('');
       }
     } else {
-      contextStatusEl.innerHTML = '<span class="text-xs muted">Topics could not be loaded right now.</span>';
+      contextStatusEl.innerHTML = `<span class="text-xs muted">${escapeHtml(t('prac_topics_unavailable'))}</span>`;
     }
     saveSessionState();
     syncConceptMapLinks(materialId, topicSelect.value);
@@ -356,7 +403,7 @@ document.addEventListener('DOMContentLoaded', () => {
   async function requestNewQuestion() {
     const materialId = materialSelect.value;
     if (!materialId) {
-      contextStatusEl.innerHTML = '<span class="form-error">Please select a study material first.</span>';
+      contextStatusEl.innerHTML = `<span class="form-error">${escapeHtml(t('prac_err_select_mat'))}</span>`;
       return;
     }
     const requestLang = languageSelect.value === 'hi' ? 'hi' : 'en';
@@ -364,7 +411,7 @@ document.addEventListener('DOMContentLoaded', () => {
     saveSessionState();
 
     getQuestionBtn.disabled = true;
-    getQuestionBtn.textContent = 'Loading...';
+    getQuestionBtn.textContent = '...';
     questionAreaEl.innerHTML = '<div class="skeleton" style="height:84px;"></div>';
 
     const res = await API.generateQuestion({
@@ -376,16 +423,16 @@ document.addEventListener('DOMContentLoaded', () => {
     });
 
     getQuestionBtn.disabled = false;
-    getQuestionBtn.textContent = 'Get Question';
+    getQuestionBtn.textContent = t('prac_get_q');
 
     if (!res.ok || !res.data) {
       const unavailableMsg = res.networkError
-        ? 'Unable to reach the question generator right now. Please check back in a moment.'
-        : (res.error || 'Could not generate a practice question for this selection.');
+        ? t('prac_gen_unavail_msg')
+        : (res.error || t('prac_gen_fail_msg'));
       questionAreaEl.innerHTML = `
         <div class="empty-state">
           <span class="icon-box icon-box-orange">✍️</span>
-          <h4>${res.networkError ? 'Practice service unavailable right now' : 'Could not generate a question'}</h4>
+          <h4>${escapeHtml(res.networkError ? t('prac_gen_unavail_title') : t('prac_gen_fail_title'))}</h4>
           <p>${escapeHtml(unavailableMsg)}</p>
         </div>
       `;
@@ -405,18 +452,18 @@ document.addEventListener('DOMContentLoaded', () => {
   async function loadMaterials() {
     const res = await API.listMaterials();
     if (!res.ok) {
-      contextStatusEl.innerHTML = '<span class="text-xs muted">Study materials are currently unavailable.</span>';
+      contextStatusEl.innerHTML = `<span class="text-xs muted">${escapeHtml(t('prac_mats_unavailable'))}</span>`;
       return;
     }
 
     const materials = Array.isArray(res.data) ? res.data : (res.data && res.data.items) || [];
     if (!materials.length) {
-      contextStatusEl.innerHTML = '<span class="text-xs muted">No study materials found yet. Add one in My Library to begin practising.</span>';
+      contextStatusEl.innerHTML = `<span class="text-xs muted">${escapeHtml(t('prac_no_materials'))}</span>`;
       syncConceptMapLinks('', '');
       return;
     }
 
-    materialSelect.innerHTML = '<option value="">Select material</option>' +
+    materialSelect.innerHTML = `<option value="">${escapeHtml(t('prac_select_mat'))}</option>` +
       materials.map((m) => `<option value="${escapeHtml(m.id)}">${escapeHtml(m.title)}</option>`).join('');
 
     if (preMaterialId && materials.some((m) => String(m.id) === String(preMaterialId))) {
@@ -476,22 +523,22 @@ document.addEventListener('DOMContentLoaded', () => {
     answerError.classList.add('hidden');
 
     if (activeSessionIndex < 0 || !sessionEntries[activeSessionIndex]) {
-      answerError.textContent = 'Get a question first before submitting an answer.';
+      answerError.textContent = t('prac_err_get_q_first');
       answerError.classList.remove('hidden');
       return;
     }
 
     const answer = answerInput.value.trim();
     if (answer.length < 10) {
-      answerError.textContent = 'Write at least 10 characters explaining your understanding.';
+      answerError.textContent = t('prac_err_min_chars');
       answerError.classList.remove('hidden');
       return;
     }
 
     const entry = sessionEntries[activeSessionIndex];
-    const evalLanguage = entry.language || (entry.question && entry.question.language) || languageSelect.value;
+    const evalLanguage = languageSelect.value === 'hi' ? 'hi' : 'en';
     submitAnswerBtn.disabled = true;
-    submitAnswerBtn.textContent = 'Checking...';
+    submitAnswerBtn.textContent = t('prac_checking_btn');
     feedbackContainer.innerHTML = '<div class="skeleton" style="height:180px;"></div>';
 
     const res = await API.submitAnswer({
@@ -503,20 +550,20 @@ document.addEventListener('DOMContentLoaded', () => {
     });
 
     submitAnswerBtn.disabled = false;
-    submitAnswerBtn.textContent = 'Submit Answer';
+    submitAnswerBtn.textContent = t('prac_submit_btn');
 
     if (!res.ok || !res.data) {
       const evalErrMsg = res.networkError
-        ? 'Unable to reach the evaluation service right now. Your answer is still preserved on the left.'
-        : (res.error || 'Could not evaluate this answer right now. Your answer is still preserved.');
+        ? t('err_service_unavailable')
+        : (res.error || t('prac_toast_eval_err'));
       feedbackContainer.innerHTML = `
         <div class="empty-state">
           <span class="icon-box icon-box-orange">🎯</span>
-          <h4>${res.networkError ? 'Evaluation service unavailable right now' : 'Could not check answer'}</h4>
+          <h4>${escapeHtml(res.networkError ? t('err_service_unavailable') : t('prac_toast_eval_err'))}</h4>
           <p>${escapeHtml(evalErrMsg)}</p>
         </div>
       `;
-      showToast('Unable to check answer right now.', 'error');
+      showToast(t('prac_toast_eval_err'), 'error');
       return;
     }
 
@@ -529,7 +576,7 @@ document.addEventListener('DOMContentLoaded', () => {
     entry.userAnswer = answer;
     entry.feedback = res.data;
     selectSessionEntry(activeSessionIndex);
-    showToast('Answer evaluated.', 'success');
+    showToast(t('prac_toast_eval'), 'success');
   });
 
   saveSessionState();

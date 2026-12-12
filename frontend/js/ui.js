@@ -5,6 +5,13 @@
  */
 
 (function (global) {
+  function t(key) {
+    if (global.ConceptIQI18n && typeof global.ConceptIQI18n.t === 'function') {
+      return global.ConceptIQI18n.t(key);
+    }
+    return key;
+  }
+
   function escapeHtml(value) {
     if (value === null || value === undefined) return '';
     return String(value)
@@ -19,7 +26,8 @@
     if (!isoString) return '—';
     const d = new Date(isoString);
     if (Number.isNaN(d.getTime())) return escapeHtml(isoString);
-    return d.toLocaleDateString(undefined, {
+    const lang = global.ConceptIQAPI ? global.ConceptIQAPI.getPreferredLanguage() : 'en';
+    return d.toLocaleDateString(lang === 'hi' ? 'hi-IN' : undefined, {
       year: 'numeric',
       month: 'short',
       day: 'numeric'
@@ -56,11 +64,11 @@
         <div class="modal-card" role="dialog" aria-modal="true" aria-labelledby="confirm-title">
           <div class="modal-header">
             <h3 id="confirm-title">${escapeHtml(title)}</h3>
-            <button type="button" class="btn btn-secondary btn-sm" data-confirm-cancel>Close</button>
+            <button type="button" class="btn btn-secondary btn-sm" data-confirm-cancel>${escapeHtml(t('btn_close'))}</button>
           </div>
           <p class="text-sm muted" style="margin-bottom:20px;">${escapeHtml(message)}</p>
           <div style="display:flex; justify-content:flex-end; gap:10px;">
-            <button type="button" class="btn btn-secondary" data-confirm-cancel>Cancel</button>
+            <button type="button" class="btn btn-secondary" data-confirm-cancel>${escapeHtml(t('btn_cancel'))}</button>
             <button type="button" class="btn ${danger ? 'btn-danger-soft' : 'btn-primary'}" data-confirm-ok>${escapeHtml(confirmLabel)}</button>
           </div>
         </div>
@@ -88,8 +96,8 @@
     container.innerHTML = `
       <div class="empty-state" style="border-color:var(--orange-border); background:var(--orange-light);">
         <span class="icon-box icon-box-orange">⚠️</span>
-        <h4>Service unavailable right now</h4>
-        <p>${escapeHtml(message || 'Please check back in a moment.')}</p>
+        <h4>${escapeHtml(t('err_service_unavailable'))}</h4>
+        <p>${escapeHtml(message || t('err_check_back'))}</p>
       </div>
     `;
   }
@@ -142,8 +150,11 @@
       syncedSelects.forEach((sel) => {
         if (sel.value !== normalized) sel.value = normalized;
       });
+      if (global.ConceptIQI18n && typeof global.ConceptIQI18n.applyTranslations === 'function') {
+        global.ConceptIQI18n.applyTranslations(normalized);
+      }
       if (notify) {
-        showToast(normalized === 'hi' ? 'Learning content language: Hindi (हिन्दी)' : 'Learning content language: English');
+        showToast(normalized === 'hi' ? t('toast_lang_hi') : t('toast_lang_en'));
       }
       if (typeof onChange === 'function') onChange(normalized);
     }
@@ -169,6 +180,7 @@
   }
 
   global.ConceptIQUI = {
+    t,
     escapeHtml,
     formatDate,
     showToast,

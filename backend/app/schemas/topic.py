@@ -5,7 +5,7 @@ from typing import TYPE_CHECKING, Literal
 from pydantic import BaseModel, ConfigDict, Field, field_validator
 
 from app.models.base import ensure_utc
-from app.models.topic import Topic
+from app.models.topic import Subtopic, Topic
 from app.schemas.material import AllowedLanguage, UTCDatetime
 
 if TYPE_CHECKING:
@@ -30,7 +30,11 @@ class SubtopicResponse(BaseModel):
 
     id: str
     name: str
+    name_en: str | None = None
+    name_hi: str | None = None
     summary: str | None = None
+    summary_en: str | None = None
+    summary_hi: str | None = None
     page_number: int | None = None
     source_chunk_ids: list[str] = Field(default_factory=list)
     order_index: int
@@ -43,6 +47,23 @@ class SubtopicResponse(BaseModel):
             return []
         return list(value) if isinstance(value, (list, tuple)) else []
 
+    @classmethod
+    def from_orm_subtopic(cls, subtopic: Subtopic, language: str = "en") -> "SubtopicResponse":
+        """Build a language-aware SubtopicResponse with safe fallbacks."""
+        lang = language.strip().lower() if language else "en"
+        return cls(
+            id=subtopic.id,
+            name=subtopic.localized_name(lang),
+            name_en=subtopic.name_en,
+            name_hi=subtopic.name_hi,
+            summary=subtopic.localized_summary(lang),
+            summary_en=subtopic.summary_en,
+            summary_hi=subtopic.summary_hi,
+            page_number=subtopic.page_number,
+            source_chunk_ids=list(subtopic.source_chunk_ids or []),
+            order_index=subtopic.order_index,
+        )
+
 
 class TopicResponse(BaseModel):
     """Topic payload matching the ConceptIQ Concept Map and Dashboard frontend contract."""
@@ -51,7 +72,11 @@ class TopicResponse(BaseModel):
     material_id: str
     material_title: str | None = None
     name: str
+    name_en: str | None = None
+    name_hi: str | None = None
     summary: str | None = None
+    summary_en: str | None = None
+    summary_hi: str | None = None
     explanation: str | None = None
     explanation_en: str | None = None
     explanation_hi: str | None = None
@@ -80,10 +105,11 @@ class TopicResponse(BaseModel):
     ) -> "TopicResponse":
         """Build a language-aware TopicResponse from an ORM Topic and attempt stats."""
         lang = language.strip().lower() if language else "en"
-        if lang == "hi":
-            resolved_explanation = topic.explanation_hi or topic.explanation_en or topic.summary
-        else:
-            resolved_explanation = topic.explanation_en or topic.summary or topic.explanation_hi
+        resolved_explanation = topic.localized_explanation(lang)
+        resolved_name = topic.localized_name(lang)
+        resolved_summary = topic.localized_summary(lang)
+        resolved_key_points = topic.localized_key_points(lang)
+        resolved_mistakes = topic.localized_common_mistakes(lang)
 
         material_title = topic.material.title if getattr(topic, "material", None) is not None else None
         has_attempts = stats is not None and stats.attempts_count > 0
@@ -105,13 +131,17 @@ class TopicResponse(BaseModel):
             id=topic.id,
             material_id=topic.material_id,
             material_title=material_title,
-            name=topic.name,
-            summary=topic.summary,
+            name=resolved_name,
+            name_en=topic.name_en,
+            name_hi=topic.name_hi,
+            summary=resolved_summary,
+            summary_en=topic.summary_en,
+            summary_hi=topic.summary_hi,
             explanation=resolved_explanation,
             explanation_en=topic.explanation_en,
             explanation_hi=topic.explanation_hi,
-            key_points=list(topic.key_points or []),
-            common_mistakes=list(topic.common_mistakes or []),
+            key_points=resolved_key_points,
+            common_mistakes=resolved_mistakes,
             source_page_start=topic.source_page_start,
             source_page_end=topic.source_page_end,
             source_pages=_format_source_pages(topic.source_page_start, topic.source_page_end),
@@ -119,7 +149,10 @@ class TopicResponse(BaseModel):
             mastery_score=resolved_mastery,
             status=resolved_status,  # type: ignore[arg-type]
             order_index=topic.order_index,
-            subtopics=[SubtopicResponse.model_validate(sub) for sub in topic.subtopics],
+            subtopics=[
+                SubtopicResponse.from_orm_subtopic(sub, language=lang)
+                for sub in topic.subtopics
+            ],
             last_score=last_score,
             attempts_count=attempts_count,
             last_practiced_at=last_practiced_at,  # type: ignore[arg-type]

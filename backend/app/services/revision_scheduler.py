@@ -262,15 +262,64 @@ def schedule_revision_for_topic(
     return revision
 
 
+def _localize_revision_reason(
+    revision: Revision,
+    *,
+    topic_mastery: float | None,
+    last_score: float | None,
+    language: str,
+) -> str | None:
+    """Return revision reason in requested language, translating legacy descriptions safely."""
+    lang = "hi" if (language or "en").strip().lower() == "hi" else "en"
+    raw = (revision.reason or "").strip()
+    has_hi = any("\u0900" <= ch <= "\u097f" for ch in raw)
+
+    if raw and ((lang == "hi" and has_hi) or (lang == "en" and not has_hi)):
+        return raw
+
+    priority = (revision.priority or PRIORITY_MEDIUM).strip().lower()
+    mastery_pct = round(float(topic_mastery)) if topic_mastery is not None else None
+    score_pct = round(float(last_score)) if last_score is not None else None
+
+    if lang == "hi":
+        if priority == PRIORITY_HIGH:
+            if score_pct is not None and mastery_pct is not None:
+                return f"शीघ्र दोहराव आवश्यक (अंतिम स्कोर {score_pct}%, महारत {mastery_pct}%)।"
+            return "कमजोर अवधारणा को मजबूत करने के लिए शीघ्र दोहराव आवश्यक है।"
+        if priority == PRIORITY_MEDIUM:
+            if mastery_pct is not None:
+                return f"प्रगतिशील महारत ({mastery_pct}%) — निर्धारित तिथि पर दोहराव करें।"
+            return "प्रगतिशील विषय — निर्धारित तिथि पर दोहराव करें।"
+        if mastery_pct is not None:
+            return f"मजबूत महारत ({mastery_pct}%) — स्मरण बनाए रखने के लिए नियमित दोहराव।"
+        return "स्मरण बनाए रखने के लिए नियमित दोहराव।"
+
+    if priority == PRIORITY_HIGH:
+        if score_pct is not None and mastery_pct is not None:
+            return f"Needs urgent reinforcement (latest {score_pct}%, mastery {mastery_pct}%)."
+        return "High-priority review recommended to strengthen understanding."
+    if priority == PRIORITY_MEDIUM:
+        if mastery_pct is not None:
+            return f"Developing mastery ({mastery_pct}%); scheduled spaced review."
+        return "Developing topic; review on the scheduled date."
+    if mastery_pct is not None:
+        return f"Strong mastery ({mastery_pct}%); maintenance review."
+    return "Maintenance review to retain mastery."
+
+
 def _to_record_view(
     revision: Revision,
     stats: TopicAttemptStats | None,
     *,
     today: date,
+    language: str = "en",
 ) -> RevisionRecordView:
     """Convert a Revision ORM object with eager-loaded relations into RevisionRecordView."""
+    lang = "hi" if (language or "en").strip().lower() == "hi" else "en"
     material_title = revision.material.title if getattr(revision, "material", None) is not None else None
-    topic_name = revision.topic.name if getattr(revision, "topic", None) is not None else "Topic"
+    topic = getattr(revision, "topic", None)
+    topic_name = topic.localized_name(lang) if topic is not None else ("विषय" if lang == "hi" else "Topic")
+    topic_mastery = float(topic.mastery_score) if topic is not None else None
     effective_status = compute_effective_status(
         revision.status,
         revision.recommended_date,
@@ -278,6 +327,7 @@ def _to_record_view(
     )
     raw_priority = (revision.priority or PRIORITY_MEDIUM).strip().lower()
     priority = raw_priority if raw_priority in _PRIORITY_ORDER else PRIORITY_MEDIUM
+    last_score = stats.last_score if stats is not None else None
 
     return RevisionRecordView(
         id=revision.id,
@@ -287,12 +337,17 @@ def _to_record_view(
         topic_name=topic_name,
         status=effective_status,
         priority=priority,
-        reason=revision.reason,
+        reason=_localize_revision_reason(
+            revision,
+            topic_mastery=topic_mastery,
+            last_score=last_score,
+            language=lang,
+        ),
         recommended_date=revision.recommended_date,
         completed_at=ensure_utc(revision.completed_at),
         created_at=ensure_utc(revision.created_at),  # type: ignore[arg-type]
         updated_at=ensure_utc(revision.updated_at),  # type: ignore[arg-type]
-        last_score=stats.last_score if stats is not None else None,
+        last_score=last_score,
     )
 
 
@@ -313,6 +368,7 @@ def list_revisions(
     *,
     status_filter: str | None = None,
     material_id: str | None = None,
+    language: str = "en",
     today: date | None = None,
 ) -> list[RevisionRecordView]:
     """List revisions with dynamic status filtering and batched topic statistics."""
@@ -356,7 +412,7 @@ def list_revisions(
     rows = list(db.scalars(stmt).all())
     stats_map = get_topic_attempt_stats(db, [row.topic_id for row in rows])
     views = [
-        _to_record_view(row, stats_map.get(row.topic_id), today=ref_today)
+        _to_record_view(row, stats_map.get(row.topic_id), today=ref_today, language=language)
         for row in rows
     ]
 
@@ -381,6 +437,7 @@ def complete_revision(
     db: Session,
     *,
     revision_id: str,
+    language: str = "en",
     today: date | None = None,
 ) -> RevisionRecordView:
     """Mark a revision completed idempotently and return its enriched view."""
@@ -401,7 +458,7 @@ def complete_revision(
 
     refreshed = _fetch_revision_or_404(db, revision_id)
     stats_map = get_topic_attempt_stats(db, [refreshed.topic_id])
-    return _to_record_view(refreshed, stats_map.get(refreshed.topic_id), today=ref_today)
+    return _to_record_view(refreshed, stats_map.get(refreshed.topic_id), today=ref_today, language=language)
 
 
 def reschedule_revision(
@@ -409,6 +466,7 @@ def reschedule_revision(
     *,
     revision_id: str,
     recommended_date: date,
+    language: str = "en",
     today: date | None = None,
 ) -> RevisionRecordView:
     """Reschedule a revision, enforcing at most one active revision per topic."""
@@ -439,13 +497,14 @@ def reschedule_revision(
 
     refreshed = _fetch_revision_or_404(db, revision_id)
     stats_map = get_topic_attempt_stats(db, [refreshed.topic_id])
-    return _to_record_view(refreshed, stats_map.get(refreshed.topic_id), today=ref_today)
+    return _to_record_view(refreshed, stats_map.get(refreshed.topic_id), today=ref_today, language=language)
 
 
 def get_due_revision_summary(
     db: Session,
     *,
     limit: int = 10,
+    language: str = "en",
     today: date | None = None,
 ) -> tuple[int, list[RevisionRecordView]]:
     """Return total due/overdue count and sorted top reminders for Dashboard."""
@@ -486,7 +545,7 @@ def get_due_revision_summary(
 
     stats_map = get_topic_attempt_stats(db, [row.topic_id for row in rows])
     reminders = [
-        _to_record_view(row, stats_map.get(row.topic_id), today=ref_today)
+        _to_record_view(row, stats_map.get(row.topic_id), today=ref_today, language=language)
         for row in rows
     ]
     return due_count, reminders

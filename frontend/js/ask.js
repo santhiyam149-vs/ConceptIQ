@@ -3,7 +3,7 @@
  */
 
 document.addEventListener('DOMContentLoaded', () => {
-  const { escapeHtml, showToast, initShell } = window.ConceptIQUI;
+  const { t, escapeHtml, showToast, initShell } = window.ConceptIQUI;
   const API = window.ConceptIQAPI;
 
   const STARTER_PROMPTS = {
@@ -199,12 +199,12 @@ document.addEventListener('DOMContentLoaded', () => {
       const shortId = activeConversationId.length > 18
         ? `${activeConversationId.slice(0, 14)}…`
         : activeConversationId;
-      conversationBadge.textContent = `Conversation: ${shortId}`;
+      conversationBadge.textContent = `${t('ask_conv_prefix')} ${shortId}`;
       conversationBadge.title = activeConversationId;
       conversationBadge.classList.remove('hidden');
     } else if (currentTurns.length) {
-      conversationBadge.textContent = 'Session thread';
-      conversationBadge.title = 'Conversation ID will sync once saved by backend';
+      conversationBadge.textContent = t('ask_session_thread');
+      conversationBadge.title = t('ask_session_thread_tip');
       conversationBadge.classList.remove('hidden');
     } else {
       conversationBadge.classList.add('hidden');
@@ -223,7 +223,7 @@ document.addEventListener('DOMContentLoaded', () => {
     const prompts = STARTER_PROMPTS[lang] || STARTER_PROMPTS.en;
     starterPromptsEl.classList.remove('hidden');
     starterPromptsEl.innerHTML = `
-      <span class="text-xs muted" style="font-weight:600; margin-right:4px;">${lang === 'hi' ? 'Try asking (Hindi prompt):' : 'Try asking:'}</span>
+      <span class="text-xs muted" style="font-weight:600; margin-right:4px;">${escapeHtml(t('ask_try_asking'))}</span>
       ${prompts.map((p) => `
         <button type="button" class="btn btn-secondary btn-sm starter-prompt-chip" data-prompt="${escapeHtml(p)}" style="font-weight:500; max-width:100%; white-space:normal; text-align:left; line-height:1.35; height:auto;">${escapeHtml(p)}</button>
       `).join('')}
@@ -247,10 +247,8 @@ document.addEventListener('DOMContentLoaded', () => {
       conversationEl.innerHTML = `
         <div class="empty-state">
           <span class="icon-box icon-box-green">💬</span>
-          <h4>${activeConversationId ? 'Ready to continue your conversation' : 'Ask from your study material'}</h4>
-          <p>${activeConversationId
-            ? 'Previous messages were not returned by the server yet, but your conversation ID is preserved for follow-up questions.'
-            : 'Select a document above, pick a suggested prompt or write your own question, and inspect source citations below.'}</p>
+          <h4>${escapeHtml(activeConversationId ? t('ask_continue_title') : t('ask_empty_title'))}</h4>
+          <p>${escapeHtml(activeConversationId ? t('ask_continue_sub') : t('ask_empty_sub'))}</p>
         </div>
       `;
       return;
@@ -276,14 +274,13 @@ document.addEventListener('DOMContentLoaded', () => {
           <div class="chat-msg-user">${escapeHtml(turn.question)}</div>
           <div class="chat-msg-assistant" style="border-color:#CBD5E1; background:#F8FAFC;">
             <div style="display:flex; justify-content:space-between; align-items:center; gap:8px; flex-wrap:wrap; margin-bottom:8px;">
-              <span class="badge badge-neutral">Service unavailable — not checked</span>
-              <span class="text-xs muted">Network issue</span>
+              <span class="badge badge-neutral">${escapeHtml(t('err_service_unavailable'))}</span>
             </div>
             <p class="text-sm muted">
-              ${escapeHtml(turn.errorMessage || 'Unable to reach the Q&A service right now. Your study material has not been searched for this question.')}
+              ${escapeHtml(turn.errorMessage || t(turn.errorKey || 'ask_err_service'))}
             </p>
             <div style="margin-top:10px; display:flex; gap:8px; flex-wrap:wrap;">
-              <button type="button" class="btn btn-secondary btn-sm ask-retry-turn-btn" data-turn-idx="${idx}">Reuse Question</button>
+              <button type="button" class="btn btn-secondary btn-sm ask-retry-turn-btn" data-turn-idx="${idx}">${escapeHtml(t('ask_reuse_q'))}</button>
             </div>
           </div>
         `;
@@ -295,15 +292,15 @@ document.addEventListener('DOMContentLoaded', () => {
           <div class="chat-msg-user">${escapeHtml(turn.question)}</div>
           <div class="chat-msg-assistant" style="border-color:var(--orange-border); background:var(--orange-light);">
             <div style="display:flex; justify-content:space-between; align-items:center; gap:8px; flex-wrap:wrap; margin-bottom:8px;">
-              <span class="badge badge-orange">Not covered in your material</span>
-              <span class="text-xs" style="color:#9A3412; font-weight:600;">📖 Checked your notes</span>
+              <span class="badge badge-orange">${escapeHtml(t('ask_not_covered_badge'))}</span>
+              <span class="text-xs" style="color:#9A3412; font-weight:600;">${escapeHtml(t('ask_checked_notes'))}</span>
             </div>
             <p class="text-sm" style="color:#7C2D12;">
-              ${escapeHtml(turn.message || 'Your selected study material does not contain information to answer this question.')}
+              ${escapeHtml(turn.message || '')}
             </p>
             <div style="margin-top:10px; display:flex; gap:8px; flex-wrap:wrap;">
-              <a href="upload.html" class="btn btn-secondary btn-sm">📚 Check My Library</a>
-              ${topicParam ? `<button type="button" class="btn btn-secondary btn-sm ask-broaden-topic-btn">Search Entire Material</button>` : ''}
+              <a href="upload.html" class="btn btn-secondary btn-sm">${escapeHtml(t('ask_check_lib'))}</a>
+              ${topicParam ? `<button type="button" class="btn btn-secondary btn-sm ask-broaden-topic-btn">${escapeHtml(t('ask_broaden_btn'))}</button>` : ''}
             </div>
           </div>
         `;
@@ -316,17 +313,17 @@ document.addEventListener('DOMContentLoaded', () => {
         <div class="chat-msg-assistant">
           <div style="display:flex; justify-content:space-between; align-items:center; gap:8px; flex-wrap:wrap; margin-bottom:8px;">
             <div style="display:flex; gap:6px; flex-wrap:wrap; align-items:center;">
-              <span class="badge badge-green">Source-grounded answer</span>
+              <span class="badge badge-green">${escapeHtml(t('ask_grounded_badge'))}</span>
               ${turn.topicName ? `<span class="badge badge-neutral">${escapeHtml(turn.topicName)}</span>` : ''}
             </div>
-            <span class="text-xs muted">${turn.language === 'hi' ? 'Hindi (हिन्दी)' : 'English'}</span>
+            <span class="text-xs muted">${escapeHtml(turn.language === 'hi' ? t('lang_hi') : t('lang_en'))}</span>
           </div>
 
           <p class="text-sm" style="white-space:pre-line; line-height:1.6;">${escapeHtml(turn.answer || '')}</p>
 
           ${citations.length ? `
             <div style="margin-top:12px;">
-              <div class="text-xs" style="font-weight:700; margin-bottom:6px;">📖 Source References & Supporting Evidence</div>
+              <div class="text-xs" style="font-weight:700; margin-bottom:6px;">${escapeHtml(t('ask_sources_hdr'))}</div>
               ${citations.map((cit) => {
                 const quote = cit.quote || cit.supporting_quote || '';
                 const sourceRef = cit.source_reference || cit.document_title || '';
@@ -337,7 +334,7 @@ document.addEventListener('DOMContentLoaded', () => {
                   <blockquote class="citation-quote" style="margin-bottom:8px;">
                     ${sourceRef ? `<div class="text-xs muted" style="font-weight:600; margin-bottom:4px;">${escapeHtml(sourceRef)}</div>` : ''}
                     ${quote ? `<p class="text-xs" style="font-style:italic; margin-bottom:6px;">"${escapeHtml(quote)}"</p>` : ''}
-                    ${pageNum !== null ? `<span class="badge badge-orange">Page ${escapeHtml(pageNum)}</span>` : ''}
+                    ${pageNum !== null ? `<span class="badge badge-orange">${escapeHtml(t('label_page'))} ${escapeHtml(pageNum)}</span>` : ''}
                   </blockquote>
                 `;
               }).join('')}
@@ -345,8 +342,8 @@ document.addEventListener('DOMContentLoaded', () => {
           ` : ''}
 
           <div style="margin-top:12px; display:flex; gap:8px; flex-wrap:wrap;">
-            <a href="${practiceHref}" class="btn btn-soft btn-sm">✍️ Practise Related Concept</a>
-            ${matParam ? `<a href="${topicMapHref}" class="btn btn-secondary btn-sm">🧠 View in Concept Map</a>` : ''}
+            <a href="${practiceHref}" class="btn btn-soft btn-sm">${escapeHtml(t('ask_practise_related'))}</a>
+            ${matParam ? `<a href="${topicMapHref}" class="btn btn-secondary btn-sm">${escapeHtml(t('prac_view_map'))}</a>` : ''}
           </div>
         </div>
       `;
@@ -369,7 +366,7 @@ document.addEventListener('DOMContentLoaded', () => {
         topicSelect.value = '';
         syncNavigationAndUrl();
         questionInput.focus();
-        showToast('Scope widened to entire study material.');
+        showToast(t('ask_toast_broaden'));
       });
     });
 
@@ -377,7 +374,7 @@ document.addEventListener('DOMContentLoaded', () => {
   }
 
   async function loadTopicsForMaterial(materialId) {
-    topicSelect.innerHTML = '<option value="">All topics in material</option>';
+    topicSelect.innerHTML = `<option value="">${escapeHtml(t('label_all_topics_in_mat'))}</option>`;
     if (!materialId) {
       selectedTopicId = '';
       syncNavigationAndUrl();
@@ -387,8 +384,8 @@ document.addEventListener('DOMContentLoaded', () => {
     const res = await API.listTopics({ materialId, language: languageSelect.value });
     if (res.ok) {
       const topics = Array.isArray(res.data) ? res.data : (res.data && res.data.items) || [];
-      topicSelect.innerHTML = '<option value="">All topics in material</option>' +
-        topics.map((t) => `<option value="${escapeHtml(t.id)}">${escapeHtml(t.name)}</option>`).join('');
+      topicSelect.innerHTML = `<option value="">${escapeHtml(t('label_all_topics_in_mat'))}</option>` +
+        topics.map((tp) => `<option value="${escapeHtml(tp.id)}">${escapeHtml(tp.name)}</option>`).join('');
 
       if (selectedTopicId && topics.some((t) => String(t.id) === String(selectedTopicId))) {
         topicSelect.value = selectedTopicId;
@@ -396,7 +393,7 @@ document.addEventListener('DOMContentLoaded', () => {
         selectedTopicId = '';
       }
     } else if (!contextNoteEl.textContent) {
-      contextNoteEl.textContent = 'Topics could not be loaded right now.';
+      contextNoteEl.textContent = t('prac_topics_unavailable');
     }
     syncNavigationAndUrl();
   }
@@ -406,7 +403,8 @@ document.addEventListener('DOMContentLoaded', () => {
 
     const res = await API.listHistory({
       type: 'ask',
-      materialId: selectedMaterialId || 'all'
+      materialId: selectedMaterialId || 'all',
+      language: API.getPreferredLanguage()
     });
     if (!res.ok || !res.data) return;
 
@@ -458,21 +456,21 @@ document.addEventListener('DOMContentLoaded', () => {
       topicId: selectedTopicId,
       turns: currentTurns
     });
-    contextNoteEl.textContent = 'Reopened conversation from My Learning Journey.';
+    contextNoteEl.textContent = t('ask_reopened');
     renderThread();
   }
 
   async function loadMaterials() {
     const res = await API.listMaterials();
     if (!res.ok) {
-      contextNoteEl.textContent = 'Study materials are currently unavailable.';
+      contextNoteEl.textContent = t('prac_mats_unavailable');
       await reopenConversationFromHistory(activeConversationId, urlHistoryId);
       renderThread();
       return;
     }
 
     const materials = Array.isArray(res.data) ? res.data : (res.data && res.data.items) || [];
-    materialSelect.innerHTML = '<option value="">Select study material</option>' +
+    materialSelect.innerHTML = `<option value="">${escapeHtml(t('ask_select_mat'))}</option>` +
       materials.map((m) => `<option value="${escapeHtml(m.id)}">${escapeHtml(m.title)}</option>`).join('');
 
     if (selectedMaterialId && materials.some((m) => String(m.id) === String(selectedMaterialId))) {
@@ -480,7 +478,7 @@ document.addEventListener('DOMContentLoaded', () => {
       API.setSelectedMaterialId(selectedMaterialId);
       await loadTopicsForMaterial(selectedMaterialId);
     } else if (!materials.length) {
-      contextNoteEl.textContent = 'No study materials uploaded yet. Add material in My Library first.';
+      contextNoteEl.textContent = t('ask_no_materials');
     }
 
     await reopenConversationFromHistory(activeConversationId, urlHistoryId);
@@ -490,10 +488,18 @@ document.addEventListener('DOMContentLoaded', () => {
   initShell({
     onLanguageChange: (lang) => {
       languageSelect.value = lang;
-      if (selectedMaterialId) {
+      if (materialSelect && materialSelect.options.length > 0) {
+        materialSelect.options[0].textContent = t('ask_select_mat');
+      }
+      if (topicSelect && topicSelect.options.length > 0) {
+        topicSelect.options[0].textContent = t('label_all_topics_in_mat');
+      }
+      if (materialSelect.options.length <= 1 && contextNoteEl.textContent) {
+        contextNoteEl.textContent = t('ask_no_materials');
+      } else if (selectedMaterialId) {
         loadTopicsForMaterial(selectedMaterialId);
       }
-      renderStarterPrompts();
+      renderThread();
     }
   });
 
@@ -540,7 +546,7 @@ document.addEventListener('DOMContentLoaded', () => {
     currentTurns = [];
     contextNoteEl.textContent = '';
     renderThread();
-    showToast('Started a new conversation.');
+    showToast(t('ask_toast_new'));
   });
 
   form.addEventListener('submit', async (e) => {
@@ -555,13 +561,13 @@ document.addEventListener('DOMContentLoaded', () => {
     let valid = true;
 
     if (!materialId) {
-      materialError.textContent = 'Please select a study material.';
+      materialError.textContent = t('ask_err_select_mat');
       materialError.classList.remove('hidden');
       valid = false;
     }
 
     if (question.length < 4) {
-      questionError.textContent = 'Please enter a question (at least 4 characters).';
+      questionError.textContent = t('ask_err_min_q');
       questionError.classList.remove('hidden');
       valid = false;
     }
@@ -569,11 +575,11 @@ document.addEventListener('DOMContentLoaded', () => {
     if (!valid) return;
 
     const historyTurns = currentTurns
-      .filter((t) => !t.networkError)
-      .map((t) => ({ question: t.question, answer: t.answer || '' }));
+      .filter((tItem) => !tItem.networkError)
+      .map((tItem) => ({ question: tItem.question, answer: tItem.answer || '' }));
 
     submitBtn.disabled = true;
-    submitBtn.textContent = 'Asking...';
+    submitBtn.textContent = t('ask_asking');
 
     const res = await API.askFromNotes({
       material_id: materialId,
@@ -585,7 +591,7 @@ document.addEventListener('DOMContentLoaded', () => {
     });
 
     submitBtn.disabled = false;
-    submitBtn.textContent = 'Ask';
+    submitBtn.textContent = t('ask_submit');
 
     if (!res.ok || !res.data) {
       currentTurns.push({
@@ -594,7 +600,7 @@ document.addEventListener('DOMContentLoaded', () => {
         materialId,
         topicId,
         networkError: true,
-        errorMessage: 'Unable to reach the Q&A service right now. Your material has not been checked yet.'
+        errorKey: 'ask_err_service'
       });
       saveStoredThread(materialId, activeConversationId, {
         conversationId: activeConversationId,

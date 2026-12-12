@@ -1,11 +1,22 @@
 """Pydantic schemas package."""
 
+from app.schemas.ask import (
+    AskCitationResponse,
+    AskHistoryTurn,
+    AskRequest,
+    AskResponse,
+)
 from app.schemas.dashboard import (
     DashboardResponse,
     DashboardRevisionReminder,
     DashboardTopicItem,
 )
 from app.schemas.health import HealthResponse
+from app.schemas.history import (
+    HistoryAskMessageTurn,
+    HistoryItemResponse,
+    HistoryListResponse,
+)
 from app.schemas.material import (
     MaterialChunkResponse,
     MaterialDeleteResponse,
@@ -39,10 +50,17 @@ from app.schemas.topic import (
 )
 
 __all__ = [
+    "AskCitationResponse",
+    "AskHistoryTurn",
+    "AskRequest",
+    "AskResponse",
     "DashboardResponse",
     "DashboardRevisionReminder",
     "DashboardTopicItem",
     "HealthResponse",
+    "HistoryAskMessageTurn",
+    "HistoryItemResponse",
+    "HistoryListResponse",
     "MaterialChunkResponse",
     "MaterialDeleteResponse",
     "MaterialDetailResponse",

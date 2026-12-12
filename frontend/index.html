@@ -18,6 +18,10 @@
         </span>
         <span class="brand-name">ConceptIQ</span>
       </a>
+      <div class="lang-pill" role="group" data-i18n-aria="aria_lang_selector" aria-label="Language selector">
+        <button type="button" class="lang-btn" data-lang-choice="en">EN</button>
+        <button type="button" class="lang-btn" data-lang-choice="hi">HI</button>
+      </div>
     </div>
   </header>
 
@@ -25,15 +29,15 @@
     <!-- 2. Hero Section -->
     <section class="landing-container landing-hero">
       <div>
-        <span class="landing-hero-badge">✨ Your smarter learning space</span>
-        <h1>
+        <span class="landing-hero-badge" data-i18n="idx_badge">✨ Your smarter learning space</span>
+        <h1 data-i18n-html="idx_hero_title_html">
           Make <span class="hero-hl-green">Learning</span> <span class="hero-hl-orange">Click.</span>
         </h1>
-        <p class="landing-hero-copy">
+        <p class="landing-hero-copy" data-i18n="idx_hero_copy">
           Turn your notes into concepts, practice and progress.
         </p>
         <div class="landing-cta-row">
-          <a href="upload.html" class="btn btn-primary btn-lg">🚀 Get Started</a>
+          <a href="upload.html" class="btn btn-primary btn-lg" data-i18n="idx_get_started">🚀 Get Started</a>
         </div>
       </div>
 
@@ -47,8 +51,8 @@
           <div style="display:flex; align-items:center; gap:10px;">
             <span class="icon-box icon-box-orange" style="width:34px; height:34px; font-size:16px;">✍️</span>
             <div>
-              <div style="font-weight:700; font-size:13.5px;">Practice Lab</div>
-              <div class="text-xs muted">Explain &amp; check gaps</div>
+              <div style="font-weight:700; font-size:13.5px;" data-i18n="nav_quiz">Practice Lab</div>
+              <div class="text-xs muted" data-i18n="idx_float_practice_sub">Explain &amp; check gaps</div>
             </div>
           </div>
         </a>
@@ -56,7 +60,7 @@
         <!-- Central Board: My Library + Concept Map -->
         <div class="hero-board-main">
           <div style="display:flex; justify-content:space-between; align-items:center; margin-bottom:14px;">
-            <span style="font-weight:800; font-size:15px;">ConceptIQ Workspace</span>
+            <span style="font-weight:800; font-size:15px;" data-i18n="idx_workspace_title">ConceptIQ Workspace</span>
             <span class="badge badge-green">EN · हिन्दी</span>
           </div>
 
@@ -64,22 +68,22 @@
             <div style="display:flex; align-items:center; gap:10px;">
               <span class="icon-box icon-box-green" style="background:#FFFFFF; width:34px; height:34px; font-size:16px;">📚</span>
               <div>
-                <div style="font-weight:700; font-size:13.5px;">My Library</div>
-                <div class="text-xs muted">Upload PDF or paste notes</div>
+                <div style="font-weight:700; font-size:13.5px;" data-i18n="nav_upload">My Library</div>
+                <div class="text-xs muted" data-i18n="idx_lib_sub">Upload PDF or paste notes</div>
               </div>
             </div>
-            <span class="badge badge-green">Ready</span>
+            <span class="badge badge-green" data-i18n="label_ready">Ready</span>
           </a>
 
           <a href="topics.html" class="card" style="padding:13px 14px; box-shadow:none; background:var(--bg); display:block;">
             <div style="display:flex; align-items:center; justify-content:space-between; margin-bottom:10px;">
-              <span style="font-weight:700; font-size:13.5px;">🧠 Concept Map</span>
-              <span class="text-xs" style="color:var(--green); font-weight:700;">Map view</span>
+              <span style="font-weight:700; font-size:13.5px;">🧠 <span data-i18n="nav_topics">Concept Map</span></span>
+              <span class="text-xs" style="color:var(--green); font-weight:700;" data-i18n="idx_map_view">Map view</span>
             </div>
             <div style="display:flex; gap:6px; flex-wrap:wrap;">
-              <span class="badge badge-green">Mastered</span>
-              <span class="badge badge-orange">Needs Practice</span>
-              <span class="badge badge-neutral">Developing</span>
+              <span class="badge badge-green" data-i18n="status_mastered">Mastered</span>
+              <span class="badge badge-orange" data-i18n="status_needs_practice">Needs Practice</span>
+              <span class="badge badge-neutral" data-i18n="status_developing">Developing</span>
             </div>
           </a>
         </div>
@@ -89,12 +93,12 @@
           <div style="display:flex; align-items:center; gap:10px;">
             <span class="icon-box icon-box-green" style="width:34px; height:34px; font-size:16px;">📅</span>
             <div>
-              <div style="font-weight:700; font-size:13.5px;">Revision Planner</div>
+              <div style="font-weight:700; font-size:13.5px;" data-i18n="nav_revision">Revision Planner</div>
               <div style="display:flex; align-items:center; gap:6px; margin-top:4px;">
                 <span class="cal-dot cal-dot-scheduled"></span>
                 <span class="cal-dot cal-dot-due"></span>
                 <span class="cal-dot cal-dot-completed"></span>
-                <span class="text-xs muted">Calendar planner</span>
+                <span class="text-xs muted" data-i18n="idx_cal_planner">Calendar planner</span>
               </div>
             </div>
           </div>
@@ -103,7 +107,7 @@
         <!-- Floating Card 3: My Learning -->
         <a href="dashboard.html" class="hero-float-card hero-float-progress">
           <div style="display:flex; align-items:center; justify-content:space-between; margin-bottom:8px;">
-            <span style="font-weight:700; font-size:13px;">🏠 My Learning</span>
+            <span style="font-weight:700; font-size:13px;">🏠 <span data-i18n="nav_dashboard">My Learning</span></span>
           </div>
           <div class="progress-track" style="height:8px; margin-bottom:6px;">
             <div class="progress-fill" style="width:72%;"></div>
@@ -119,8 +123,8 @@
     <section id="innovations" class="landing-section">
       <div class="landing-container">
         <div class="landing-section-head">
-          <span class="eyebrow">Five AI Innovations</span>
-          <h2>Smarter tools built around your notes</h2>
+          <span class="eyebrow" data-i18n="idx_inn_eyebrow">Five AI Innovations</span>
+          <h2 data-i18n="idx_inn_heading">Smarter tools built around your notes</h2>
         </div>
 
         <!-- Varied Bento Row 1 -->
@@ -128,26 +132,26 @@
           <article class="card card-interactive bento-card-green">
             <div style="display:flex; align-items:center; gap:10px; margin-bottom:8px;">
               <span class="icon-box icon-box-green" style="background:#FFFFFF;">🧠</span>
-              <h3 style="font-size:18px;">Concept Mastery Map</h3>
+              <h3 style="font-size:18px;" data-i18n="idx_inn_map_title">Concept Mastery Map</h3>
             </div>
-            <p class="text-sm muted">Visualizes every topic from your notes by real understanding status.</p>
+            <p class="text-sm muted" data-i18n="idx_inn_map_desc">Visualizes every topic from your notes by real understanding status.</p>
             <div class="bento-visual-strip" aria-hidden="true">
-              <span class="badge badge-green">🟢 Mastered</span>
-              <span class="badge badge-orange">🟠 Needs Practice</span>
-              <span class="badge badge-neutral">⚪ Not Tested</span>
+              <span class="badge badge-green">🟢 <span data-i18n="status_mastered">Mastered</span></span>
+              <span class="badge badge-orange">🟠 <span data-i18n="status_needs_practice">Needs Practice</span></span>
+              <span class="badge badge-neutral">⚪ <span data-i18n="status_not_tested">Not Tested</span></span>
             </div>
           </article>
 
           <article class="card card-interactive bento-card-orange">
             <div style="display:flex; align-items:center; gap:10px; margin-bottom:8px;">
               <span class="icon-box icon-box-orange" style="background:#FFFFFF;">🎯</span>
-              <h3 style="font-size:18px;">Adaptive Question Engine</h3>
+              <h3 style="font-size:18px;" data-i18n="idx_inn_adapt_title">Adaptive Question Engine</h3>
             </div>
-            <p class="text-sm muted">Adjusts question depth automatically to match how well you know a topic.</p>
+            <p class="text-sm muted" data-i18n="idx_inn_adapt_desc">Adjusts question depth automatically to match how well you know a topic.</p>
             <div class="bento-visual-strip" aria-hidden="true">
-              <span class="badge badge-neutral">Foundational</span>
+              <span class="badge badge-neutral" data-i18n="idx_inn_foundational">Foundational</span>
               <span style="color:var(--orange); font-weight:700;">→</span>
-              <span class="badge badge-orange">Adaptive</span>
+              <span class="badge badge-orange" data-i18n="diff_adaptive">Adaptive</span>
             </div>
           </article>
         </div>
@@ -156,20 +160,20 @@
         <div class="bento-bottom-row">
           <article class="card card-interactive" style="border-color:var(--orange-border);">
             <div class="icon-box icon-box-orange" style="margin-bottom:12px;">🔍</div>
-            <h3 style="font-size:17px; margin-bottom:6px;">Misconception Detector</h3>
-            <p class="text-sm muted">Pinpoints missing points and explains why an answer went off track.</p>
+            <h3 style="font-size:17px; margin-bottom:6px;" data-i18n="idx_inn_misc_title">Misconception Detector</h3>
+            <p class="text-sm muted" data-i18n="idx_inn_misc_desc">Pinpoints missing points and explains why an answer went off track.</p>
           </article>
 
           <article class="card card-interactive">
             <div class="icon-box icon-box-green" style="margin-bottom:12px;">📅</div>
-            <h3 style="font-size:17px; margin-bottom:6px;">Smart Revision Scheduler</h3>
-            <p class="text-sm muted">Places due, upcoming, and overdue topics onto your revision calendar.</p>
+            <h3 style="font-size:17px; margin-bottom:6px;" data-i18n="idx_inn_rev_title">Smart Revision Scheduler</h3>
+            <p class="text-sm muted" data-i18n="idx_inn_rev_desc">Places due, upcoming, and overdue topics onto your revision calendar.</p>
           </article>
 
           <article class="card card-interactive card-green-tint">
             <div class="icon-box icon-box-green" style="background:#FFFFFF; margin-bottom:12px;">🌐</div>
-            <h3 style="font-size:17px; margin-bottom:6px;">English &amp; Hindi Learning</h3>
-            <p class="text-sm muted">Switch concepts, practice prompts, and note answers between English and Hindi.</p>
+            <h3 style="font-size:17px; margin-bottom:6px;" data-i18n="idx_inn_lang_title">English &amp; Hindi Learning</h3>
+            <p class="text-sm muted" data-i18n="idx_inn_lang_desc">Switch concepts, practice prompts, and note answers between English and Hindi.</p>
           </article>
         </div>
       </div>
@@ -180,28 +184,28 @@
       <div class="landing-container">
         <div class="journey-panel">
           <div style="text-align:center;">
-            <h2 style="font-size:24px;">Your Learning Journey</h2>
+            <h2 style="font-size:24px;" data-i18n="idx_journey_title">Your Learning Journey</h2>
           </div>
 
           <div class="journey-track">
             <a href="upload.html" class="journey-step journey-step-green">
               <span style="font-size:24px;">📚</span>
-              <span style="font-weight:700; font-size:14px;">Add Notes</span>
+              <span style="font-weight:700; font-size:14px;" data-i18n="idx_step_add">Add Notes</span>
             </a>
             <span class="journey-arrow" aria-hidden="true">→</span>
             <a href="topics.html" class="journey-step">
               <span style="font-size:24px;">🧠</span>
-              <span style="font-weight:700; font-size:14px;">Understand</span>
+              <span style="font-weight:700; font-size:14px;" data-i18n="idx_step_understand">Understand</span>
             </a>
             <span class="journey-arrow" aria-hidden="true">→</span>
             <a href="quiz.html" class="journey-step journey-step-orange">
               <span style="font-size:24px;">✍️</span>
-              <span style="font-weight:700; font-size:14px;">Practise</span>
+              <span style="font-weight:700; font-size:14px;" data-i18n="idx_step_practise">Practise</span>
             </a>
             <span class="journey-arrow" aria-hidden="true">→</span>
             <a href="revision.html" class="journey-step journey-step-green">
               <span style="font-size:24px;">🎯</span>
-              <span style="font-weight:700; font-size:14px;">Improve</span>
+              <span style="font-weight:700; font-size:14px;" data-i18n="idx_step_improve">Improve</span>
             </a>
           </div>
         </div>
@@ -212,7 +216,7 @@
     <section class="landing-section" style="padding-top:20px;">
       <div class="landing-container">
         <div class="final-cta-card">
-          <h2 style="font-size:clamp(26px, 3.2vw, 34px);">Ready to understand better?</h2>
+          <h2 style="font-size:clamp(26px, 3.2vw, 34px);" data-i18n="idx_cta_heading">Ready to understand better?</h2>
         </div>
       </div>
     </section>
@@ -229,20 +233,30 @@
         </span>
         <div>
           <span class="brand-name" style="display:block; line-height:1.1;">ConceptIQ</span>
-          <span class="text-xs muted">Learn Concepts. Test Understanding. Master Knowledge.</span>
+          <span class="text-xs muted" data-i18n="brand_tagline">Learn Concepts. Test Understanding. Master Knowledge.</span>
         </div>
       </a>
 
       <nav aria-label="Workspace links" style="display:flex; gap:16px; flex-wrap:wrap;" class="text-sm muted">
-        <a href="dashboard.html">My Learning</a>
-        <a href="upload.html">My Library</a>
-        <a href="topics.html">Concept Map</a>
-        <a href="quiz.html">Practice Lab</a>
-        <a href="revision.html">Revision Planner</a>
-        <a href="ask.html">Ask Your Notes</a>
-        <a href="history.html">My Learning Journey</a>
+        <a href="dashboard.html" data-i18n="nav_dashboard">My Learning</a>
+        <a href="upload.html" data-i18n="nav_upload">My Library</a>
+        <a href="topics.html" data-i18n="nav_topics">Concept Map</a>
+        <a href="quiz.html" data-i18n="nav_quiz">Practice Lab</a>
+        <a href="revision.html" data-i18n="nav_revision">Revision Planner</a>
+        <a href="ask.html" data-i18n="nav_ask">Ask Your Notes</a>
+        <a href="history.html" data-i18n="nav_history">My Learning Journey</a>
       </nav>
     </div>
   </footer>
+  <script src="js/api.js"></script>
+  <script src="js/i18n.js"></script>
+  <script src="js/ui.js"></script>
+  <script>
+    document.addEventListener('DOMContentLoaded', () => {
+      if (window.ConceptIQUI && typeof window.ConceptIQUI.initShell === 'function') {
+        window.ConceptIQUI.initShell();
+      }
+    });
+  </script>
 </body>
 </html>

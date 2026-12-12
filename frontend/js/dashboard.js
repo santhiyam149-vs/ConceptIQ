@@ -4,7 +4,7 @@
  */
 
 document.addEventListener('DOMContentLoaded', () => {
-  const { escapeHtml, formatDate, initShell } = window.ConceptIQUI;
+  const { t, escapeHtml, formatDate, initShell } = window.ConceptIQUI;
   const API = window.ConceptIQAPI;
 
   const statTopicsEl = document.getElementById('stat-topics-explored');
@@ -59,17 +59,17 @@ document.addEventListener('DOMContentLoaded', () => {
   function masteryBadge(topic) {
     const st = normalizeTopicStatus(topic);
     const pct = typeof topic.mastery_score === 'number' ? ` · ${Math.round(topic.mastery_score)}%` : '';
-    if (st === 'mastered') return `<span class="badge badge-green">Mastered${pct}</span>`;
-    if (st === 'developing') return `<span class="badge badge-orange">Developing${pct}</span>`;
-    if (st === 'needs_practice') return `<span class="badge badge-orange">Needs Practice${pct}</span>`;
-    return '<span class="badge badge-neutral">Not Tested</span>';
+    if (st === 'mastered') return `<span class="badge badge-green">${escapeHtml(t('status_mastered'))}${pct}</span>`;
+    if (st === 'developing') return `<span class="badge badge-orange">${escapeHtml(t('status_developing'))}${pct}</span>`;
+    if (st === 'needs_practice') return `<span class="badge badge-orange">${escapeHtml(t('status_needs_practice'))}${pct}</span>`;
+    return `<span class="badge badge-neutral">${escapeHtml(t('status_not_tested'))}</span>`;
   }
 
   function materialStatusBadge(status) {
     const s = String(status || 'ready').toLowerCase();
-    if (s === 'processing' || s === 'pending') return '<span class="badge badge-orange">Processing</span>';
-    if (s === 'failed' || s === 'error') return '<span class="badge badge-red">Needs retry</span>';
-    return '<span class="badge badge-green">Ready</span>';
+    if (s === 'processing' || s === 'pending') return `<span class="badge badge-orange">${escapeHtml(t('label_processing'))}</span>`;
+    if (s === 'failed' || s === 'error') return `<span class="badge badge-red">${escapeHtml(t('label_needs_retry'))}</span>`;
+    return `<span class="badge badge-green">${escapeHtml(t('label_ready'))}</span>`;
   }
 
   function resolveMaterialTitle(item) {
@@ -96,14 +96,14 @@ document.addEventListener('DOMContentLoaded', () => {
 
     if (!topicItems.length) {
       const msg = state.hasBackend
-        ? 'No topics extracted yet.'
-        : 'Extracted topics from your study materials will appear here.';
+        ? t('dash_no_topics')
+        : t('dash_no_topics_sub');
       continueEl.innerHTML = `
         <div class="dash-empty-compact">
-          <span class="text-sm muted">${msg}</span>
+          <span class="text-sm muted">${escapeHtml(msg)}</span>
           <div style="display:flex; gap:12px;">
-            <a href="topics.html" class="text-xs" style="color:var(--green); font-weight:700;">Concept Map →</a>
-            <a href="upload.html" class="text-xs" style="color:var(--green); font-weight:700;">My Library →</a>
+            <a href="topics.html" class="text-xs" style="color:var(--green); font-weight:700;">${escapeHtml(t('dash_concept_map_link'))}</a>
+            <a href="upload.html" class="text-xs" style="color:var(--green); font-weight:700;">${escapeHtml(t('dash_open_library'))}</a>
           </div>
         </div>
       `;
@@ -132,7 +132,7 @@ document.addEventListener('DOMContentLoaded', () => {
                   ${masteryBadge(item)}
                 </div>
               </div>
-              <a href="${practiceHref}" class="btn btn-primary btn-sm" data-ctx-mat="${escapeHtml(rawMatId)}" data-ctx-top="${escapeHtml(rawTopId)}">Continue</a>
+              <a href="${practiceHref}" class="btn btn-primary btn-sm" data-ctx-mat="${escapeHtml(rawMatId)}" data-ctx-top="${escapeHtml(rawTopId)}">${escapeHtml(t('dash_practise_btn'))}</a>
             </div>
           `;
         }).join('')}
@@ -168,12 +168,12 @@ document.addEventListener('DOMContentLoaded', () => {
       const dueRevs = getDueRevisionsList();
       if (!dueRevs.length) {
         const msg = state.hasBackend
-          ? 'No revisions due right now.'
-          : 'Due revisions will appear here.';
+          ? t('dash_no_revs_due')
+          : t('dash_revs_will_appear');
         focusBodyEl.innerHTML = `
           <div class="dash-empty-compact">
-            <span class="text-sm muted">${msg}</span>
-            <a href="revision.html" class="text-xs" style="color:var(--green); font-weight:700;">Revision Planner →</a>
+            <span class="text-sm muted">${escapeHtml(msg)}</span>
+            <a href="revision.html" class="text-xs" style="color:var(--green); font-weight:700;">${escapeHtml(t('dash_rev_planner_link'))}</a>
           </div>
         `;
         return;
@@ -191,16 +191,16 @@ document.addEventListener('DOMContentLoaded', () => {
                 <div class="dash-row-main">
                   <a href="revision.html" class="dash-row-title" style="display:inline-block;">${escapeHtml(rev.topic_name)}</a>
                   <div class="text-xs muted" style="margin-top:3px;">
-                    ${matTitle ? `📚 ${escapeHtml(matTitle)} • ` : ''}Due ${formatDate(revDate)}
+                    ${matTitle ? `📚 ${escapeHtml(matTitle)} • ` : ''}${escapeHtml(t('dash_due_prefix'))} ${formatDate(revDate)}
                   </div>
                 </div>
-                <a href="quiz.html?materialId=${encodeURIComponent(rawMatId)}&topicId=${encodeURIComponent(rawTopId)}&mode=revision&autostart=1" class="btn btn-orange-soft btn-sm" data-ctx-mat="${escapeHtml(rawMatId)}" data-ctx-top="${escapeHtml(rawTopId)}">Revise</a>
+                <a href="quiz.html?materialId=${encodeURIComponent(rawMatId)}&topicId=${encodeURIComponent(rawTopId)}&mode=revision&autostart=1" class="btn btn-orange-soft btn-sm" data-ctx-mat="${escapeHtml(rawMatId)}" data-ctx-top="${escapeHtml(rawTopId)}">${escapeHtml(t('dash_revise_btn'))}</a>
               </div>
             `;
           }).join('')}
         </div>
         <div style="margin-top:12px; text-align:right;">
-          <a href="revision.html" class="text-xs" style="color:var(--orange); font-weight:700;">View revision schedule →</a>
+          <a href="revision.html" class="text-xs" style="color:var(--orange); font-weight:700;">${escapeHtml(t('dash_view_rev_schedule'))}</a>
         </div>
       `;
 
@@ -215,12 +215,12 @@ document.addEventListener('DOMContentLoaded', () => {
     const weakTopics = getWeakTopicsList();
     if (!weakTopics.length) {
       const msg = state.hasBackend
-        ? 'No topics need extra practice right now.'
-        : 'Topics needing practice will appear here.';
+        ? t('dash_no_weak')
+        : t('dash_weak_will_appear');
       focusBodyEl.innerHTML = `
         <div class="dash-empty-compact">
-          <span class="text-sm muted">${msg}</span>
-          <a href="topics.html" class="text-xs" style="color:var(--green); font-weight:700;">Concept Map →</a>
+          <span class="text-sm muted">${escapeHtml(msg)}</span>
+          <a href="topics.html" class="text-xs" style="color:var(--green); font-weight:700;">${escapeHtml(t('dash_concept_map_link'))}</a>
         </div>
       `;
       return;
@@ -236,15 +236,15 @@ document.addEventListener('DOMContentLoaded', () => {
             <div class="dash-row">
               <div class="dash-row-main">
                 <a href="topics.html?materialId=${encodeURIComponent(rawMatId)}&topicId=${encodeURIComponent(rawTopId)}" class="dash-row-title" data-ctx-mat="${escapeHtml(rawMatId)}" data-ctx-top="${escapeHtml(rawTopId)}" style="display:inline-block;">${escapeHtml(wt.name || wt.topic_name)}</a>
-                <div class="text-xs muted" style="margin-top:3px;">${escapeHtml(matTitle || wt.reason || 'Needs practice')}</div>
+                <div class="text-xs muted" style="margin-top:3px;">${escapeHtml(wt.reason || matTitle || t('status_needs_practice'))}</div>
               </div>
-              <a href="quiz.html?materialId=${encodeURIComponent(rawMatId)}&topicId=${encodeURIComponent(rawTopId)}&autostart=1" class="btn btn-primary btn-sm" data-ctx-mat="${escapeHtml(rawMatId)}" data-ctx-top="${escapeHtml(rawTopId)}">Practise</a>
+              <a href="quiz.html?materialId=${encodeURIComponent(rawMatId)}&topicId=${encodeURIComponent(rawTopId)}&autostart=1" class="btn btn-primary btn-sm" data-ctx-mat="${escapeHtml(rawMatId)}" data-ctx-top="${escapeHtml(rawTopId)}">${escapeHtml(t('dash_practise_btn'))}</a>
             </div>
           `;
         }).join('')}
       </div>
       <div style="margin-top:12px; text-align:right;">
-        <a href="topics.html?status=needs_practice" class="text-xs" style="color:var(--green); font-weight:700;">See all weak topics →</a>
+        <a href="topics.html?status=needs_practice" class="text-xs" style="color:var(--green); font-weight:700;">${escapeHtml(t('dash_view_all'))}</a>
       </div>
     `;
 
@@ -263,12 +263,12 @@ document.addEventListener('DOMContentLoaded', () => {
 
     if (!recents.length) {
       const msg = state.hasBackend
-        ? 'No materials added yet.'
-        : 'Recently uploaded materials will appear here.';
+        ? t('dash_no_mats')
+        : t('dash_mats_will_appear');
       recentMaterialsEl.innerHTML = `
         <div class="dash-empty-compact">
-          <span class="text-sm muted">${msg}</span>
-          <a href="upload.html" class="text-xs" style="color:var(--green); font-weight:700;">My Library →</a>
+          <span class="text-sm muted">${escapeHtml(msg)}</span>
+          <a href="upload.html" class="text-xs" style="color:var(--green); font-weight:700;">${escapeHtml(t('dash_open_library'))}</a>
         </div>
       `;
       return;
@@ -277,19 +277,19 @@ document.addEventListener('DOMContentLoaded', () => {
     recentMaterialsEl.innerHTML = `
       <div class="dash-list">
         ${recents.slice(0, 4).map((mat) => {
-          const typeLabel = mat.source_type === 'pdf' ? '📄 PDF' : '📝 Notes';
+          const typeLabel = mat.source_type === 'pdf' ? t('up_type_pdf') : t('up_type_notes');
           const openHref = `upload.html?openMaterialId=${encodeURIComponent(mat.id)}`;
           return `
             <a href="${openHref}" class="dash-row dash-row-link" data-open-mat="${escapeHtml(mat.id)}">
               <div class="dash-row-main">
                 <div class="dash-row-title">${escapeHtml(mat.title)}</div>
                 <div style="display:flex; gap:8px; flex-wrap:wrap; align-items:center; margin-top:4px;" class="text-xs muted">
-                  <span class="badge badge-neutral">${typeLabel}</span>
+                  <span class="badge badge-neutral">${escapeHtml(typeLabel)}</span>
                   ${materialStatusBadge(mat.status)}
-                  <span>Added ${formatDate(mat.created_at)}</span>
+                  <span>${escapeHtml(t('dash_added'))} ${formatDate(mat.created_at)}</span>
                 </div>
               </div>
-              <span class="text-xs" style="color:var(--green); font-weight:700; flex-shrink:0;">Open →</span>
+              <span class="text-xs" style="color:var(--green); font-weight:700; flex-shrink:0;">${escapeHtml(t('dash_open_btn'))} →</span>
             </a>
           `;
         }).join('')}
@@ -335,10 +335,10 @@ document.addEventListener('DOMContentLoaded', () => {
     const lang = API.getPreferredLanguage();
 
     const [dashRes, matRes, topRes, revRes] = await Promise.all([
-      API.getDashboard(),
+      API.getDashboard(lang),
       API.listMaterials(),
       API.listTopics({ language: lang }),
-      API.listRevisions()
+      API.listRevisions({ language: lang })
     ]);
 
     const materials = matRes.ok && matRes.data

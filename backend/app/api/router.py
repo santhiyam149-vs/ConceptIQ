@@ -3,8 +3,10 @@
 from fastapi import APIRouter
 
 from app.api.routes import (
+    ask,
     dashboard,
     health,
+    history,
     materials,
     practice,
     retrieval,
@@ -20,3 +22,5 @@ api_v1_router.include_router(topics.router)
 api_v1_router.include_router(retrieval.router)
 api_v1_router.include_router(practice.router)
 api_v1_router.include_router(revisions.router)
+api_v1_router.include_router(ask.router)
+api_v1_router.include_router(history.router)

@@ -102,7 +102,11 @@ def list_topics(
         stmt = stmt.where(
             or_(
                 Topic.name.ilike(pattern, escape="\\"),
+                Topic.name_en.ilike(pattern, escape="\\"),
+                Topic.name_hi.ilike(pattern, escape="\\"),
                 Topic.summary.ilike(pattern, escape="\\"),
+                Topic.summary_en.ilike(pattern, escape="\\"),
+                Topic.summary_hi.ilike(pattern, escape="\\"),
             )
         )
 

@@ -1,6 +1,6 @@
 """API routes for Smart Revision Scheduler listing, completion, and rescheduling."""
 
-from fastapi import APIRouter, Depends, HTTPException, Query
+from fastapi import APIRouter, Depends, HTTPException, Query, status
 from sqlalchemy.orm import Session
 
 from app.core.database import get_db
@@ -18,6 +18,21 @@ from app.services.revision_scheduler import (
 )
 
 router = APIRouter(prefix="/revisions", tags=["Revisions"])
+
+ALLOWED_LANGUAGES = {"en", "hi"}
+
+
+def _normalize_language_param(language: str | None) -> str:
+    """Validate optional language query parameter ('en' or 'hi')."""
+    if not language or not language.strip():
+        return "en"
+    clean = language.strip().lower()
+    if clean not in ALLOWED_LANGUAGES:
+        raise HTTPException(
+            status_code=status.HTTP_422_UNPROCESSABLE_CONTENT,
+            detail="Language must be 'en' or 'hi'.",
+        )
+    return clean
 
 
 def _to_response(view: RevisionRecordView) -> RevisionResponse:
@@ -53,14 +68,20 @@ def get_revisions(
         default=None,
         description="Optional study material ID filter",
     ),
+    language: str | None = Query(
+        default="en",
+        description="Preferred display language ('en' or 'hi')",
+    ),
     db: Session = Depends(get_db),
 ) -> RevisionListResponse:
     """Return enriched revisions filtered by effective status and/or material ID."""
+    resolved_lang = _normalize_language_param(language)
     try:
         views = list_revisions(
             db,
             status_filter=status,
             material_id=material_id,
+            language=resolved_lang,
         )
     except RevisionSchedulerError as exc:
         raise HTTPException(status_code=exc.status_code, detail=exc.detail) from exc
@@ -76,11 +97,13 @@ def get_revisions(
 )
 def mark_revision_complete(
     revision_id: str,
+    language: str | None = Query(default="en", description="Preferred display language ('en' or 'hi')"),
     db: Session = Depends(get_db),
 ) -> RevisionResponse:
     """Mark the revision completed with a UTC timestamp (idempotent if already completed)."""
+    resolved_lang = _normalize_language_param(language)
     try:
-        view = complete_revision(db, revision_id=revision_id)
+        view = complete_revision(db, revision_id=revision_id, language=resolved_lang)
     except RevisionSchedulerError as exc:
         raise HTTPException(status_code=exc.status_code, detail=exc.detail) from exc
 
@@ -95,14 +118,17 @@ def mark_revision_complete(
 def reschedule_revision_route(
     revision_id: str,
     payload: RevisionRescheduleRequest,
+    language: str | None = Query(default="en", description="Preferred display language ('en' or 'hi')"),
     db: Session = Depends(get_db),
 ) -> RevisionResponse:
     """Update a revision's recommended_date and prevent duplicate active topic revisions."""
+    resolved_lang = _normalize_language_param(language)
     try:
         view = reschedule_revision(
             db,
             revision_id=revision_id,
             recommended_date=payload.recommended_date,
+            language=resolved_lang,
         )
     except RevisionSchedulerError as exc:
         raise HTTPException(status_code=exc.status_code, detail=exc.detail) from exc
