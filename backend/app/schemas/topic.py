@@ -1,0 +1,147 @@
+"""Pydantic schemas for topics, subtopics, and topic extraction."""
+
+from typing import Literal
+
+from pydantic import BaseModel, ConfigDict, Field, field_validator
+
+from app.models.base import ensure_utc
+from app.models.topic import Topic
+from app.schemas.material import AllowedLanguage, UTCDatetime
+
+AllowedTopicStatus = Literal["mastered", "developing", "needs_practice", "not_tested"]
+
+
+def _format_source_pages(start: int | None, end: int | None) -> str | None:
+    """Format PDF source page range cleanly without fabricating missing pages."""
+    if start is None and end is None:
+        return None
+    if start is not None and end is not None:
+        return str(start) if start == end else f"{start}–{end}"
+    return str(start if start is not None else end)
+
+
+class SubtopicResponse(BaseModel):
+    """Serialized subtopic belonging to a parent topic."""
+
+    model_config = ConfigDict(from_attributes=True)
+
+    id: str
+    name: str
+    summary: str | None = None
+    page_number: int | None = None
+    source_chunk_ids: list[str] = Field(default_factory=list)
+    order_index: int
+
+    @field_validator("source_chunk_ids", mode="before")
+    @classmethod
+    def coerce_chunk_ids(cls, value: object) -> list[str]:
+        """Convert NULL database JSON values into an empty list."""
+        if value is None:
+            return []
+        return list(value) if isinstance(value, (list, tuple)) else []
+
+
+class TopicResponse(BaseModel):
+    """Topic payload matching the ConceptIQ Concept Map and Dashboard frontend contract."""
+
+    id: str
+    material_id: str
+    material_title: str | None = None
+    name: str
+    summary: str | None = None
+    explanation: str | None = None
+    explanation_en: str | None = None
+    explanation_hi: str | None = None
+    key_points: list[str] = Field(default_factory=list)
+    common_mistakes: list[str] = Field(default_factory=list)
+    source_page_start: int | None = None
+    source_page_end: int | None = None
+    source_pages: str | None = None
+    source_chunk_ids: list[str] = Field(default_factory=list)
+    mastery_score: float | None = None
+    status: AllowedTopicStatus
+    order_index: int
+    subtopics: list[SubtopicResponse] = Field(default_factory=list)
+    last_score: float | None = None
+    attempts_count: int | None = None
+    last_practiced_at: UTCDatetime | None = None
+    created_at: UTCDatetime
+    updated_at: UTCDatetime
+
+    @classmethod
+    def from_orm_topic(cls, topic: Topic, language: str = "en") -> "TopicResponse":
+        """Build a language-aware TopicResponse from an ORM Topic instance."""
+        lang = language.strip().lower() if language else "en"
+        if lang == "hi":
+            resolved_explanation = topic.explanation_hi or topic.explanation_en or topic.summary
+        else:
+            resolved_explanation = topic.explanation_en or topic.summary or topic.explanation_hi
+
+        material_title = topic.material.title if getattr(topic, "material", None) is not None else None
+        is_untested = topic.status == "not_tested"
+
+        return cls(
+            id=topic.id,
+            material_id=topic.material_id,
+            material_title=material_title,
+            name=topic.name,
+            summary=topic.summary,
+            explanation=resolved_explanation,
+            explanation_en=topic.explanation_en,
+            explanation_hi=topic.explanation_hi,
+            key_points=list(topic.key_points or []),
+            common_mistakes=list(topic.common_mistakes or []),
+            source_page_start=topic.source_page_start,
+            source_page_end=topic.source_page_end,
+            source_pages=_format_source_pages(topic.source_page_start, topic.source_page_end),
+            source_chunk_ids=list(topic.source_chunk_ids or []),
+            mastery_score=None if is_untested else topic.mastery_score,
+            status=topic.status,  # type: ignore[arg-type]
+            order_index=topic.order_index,
+            subtopics=[SubtopicResponse.model_validate(sub) for sub in topic.subtopics],
+            last_score=None,
+            attempts_count=None,
+            last_practiced_at=None,
+            created_at=ensure_utc(topic.created_at),  # type: ignore[arg-type]
+            updated_at=ensure_utc(topic.updated_at),  # type: ignore[arg-type]
+        )
+
+
+class TopicListResponse(BaseModel):
+    """Collection response for listing topics."""
+
+    items: list[TopicResponse]
+    total: int
+
+
+class TopicExtractRequest(BaseModel):
+    """Request payload for triggering AI topic extraction on a stored material."""
+
+    material_id: str = Field(..., min_length=1, max_length=36)
+    language: AllowedLanguage = Field(default="en")
+    force: bool = Field(default=False)
+
+    @field_validator("material_id", mode="before")
+    @classmethod
+    def strip_material_id(cls, value: object) -> object:
+        """Trim surrounding whitespace from material IDs."""
+        if isinstance(value, str):
+            return value.strip()
+        return value
+
+    @field_validator("language", mode="before")
+    @classmethod
+    def normalize_language(cls, value: object) -> object:
+        """Normalize language codes to lowercase."""
+        if isinstance(value, str):
+            return value.strip().lower()
+        return value
+
+
+class TopicExtractResponse(BaseModel):
+    """Response payload returned after extracting or returning cached topics."""
+
+    material_id: str
+    already_extracted: bool
+    items: list[TopicResponse]
+    total: int
