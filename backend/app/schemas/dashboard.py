@@ -1,8 +1,11 @@
 """Pydantic schemas for the GET /api/v1/dashboard endpoint."""
 
+from datetime import date
+
 from pydantic import BaseModel, Field
 
 from app.schemas.material import MaterialResponse, UTCDatetime
+from app.schemas.revision import EffectiveRevisionStatus, RevisionPriority
 from app.schemas.topic import AllowedTopicStatus
 
 
@@ -23,6 +26,21 @@ class DashboardTopicItem(BaseModel):
     reason: str | None = None
 
 
+class DashboardRevisionReminder(BaseModel):
+    """Due or overdue revision entry formatted for Dashboard Focus Panel."""
+
+    id: str
+    material_id: str
+    material_title: str | None = None
+    topic_id: str
+    topic_name: str
+    recommended_date: date
+    status: EffectiveRevisionStatus
+    priority: RevisionPriority
+    reason: str | None = None
+    last_score: float | None = None
+
+
 class DashboardResponse(BaseModel):
     """Dashboard summary matching frontend/js/dashboard.js contract."""
 
@@ -33,4 +51,4 @@ class DashboardResponse(BaseModel):
     recent_topics: list[DashboardTopicItem] = Field(default_factory=list)
     recent_materials: list[MaterialResponse] = Field(default_factory=list)
     revisions_due_count: int = 0
-    revision_reminders: list[dict] = Field(default_factory=list)
+    revision_reminders: list[DashboardRevisionReminder] = Field(default_factory=list)

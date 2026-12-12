@@ -18,8 +18,9 @@ Status mapping rules:
 - mastery >= 80: "mastered"
 """
 
-from dataclasses import dataclass
+from dataclasses import dataclass, field
 from datetime import datetime
+from typing import TYPE_CHECKING
 
 from sqlalchemy import func, or_, select
 from sqlalchemy.orm import Session, selectinload
@@ -28,6 +29,9 @@ from app.models.base import ensure_utc
 from app.models.material import StudyMaterial
 from app.models.practice import PracticeAttempt
 from app.models.topic import Topic
+
+if TYPE_CHECKING:
+    from app.services.revision_scheduler import RevisionRecordView
 
 STATUS_NOT_TESTED = "not_tested"
 STATUS_NEEDS_PRACTICE = "needs_practice"
@@ -207,6 +211,8 @@ class DashboardSummaryData:
     weak_topics: list[tuple[Topic, TopicAttemptStats | None]]
     recent_topics: list[tuple[Topic, TopicAttemptStats | None]]
     recent_materials: list[StudyMaterial]
+    revisions_due_count: int = 0
+    revision_reminders: list["RevisionRecordView"] = field(default_factory=list)
 
 
 def get_dashboard_summary(db: Session) -> DashboardSummaryData:
@@ -261,6 +267,10 @@ def get_dashboard_summary(db: Session) -> DashboardSummaryData:
         ).all()
     )
 
+    from app.services.revision_scheduler import get_due_revision_summary
+
+    revisions_due_count, revision_reminders = get_due_revision_summary(db, limit=10)
+
     return DashboardSummaryData(
         topics_explored=len(topics),
         questions_answered=questions_answered,
@@ -268,4 +278,6 @@ def get_dashboard_summary(db: Session) -> DashboardSummaryData:
         weak_topics=weak_pairs[:10],
         recent_topics=recent_pairs,
         recent_materials=recent_materials,
+        revisions_due_count=revisions_due_count,
+        revision_reminders=revision_reminders,
     )

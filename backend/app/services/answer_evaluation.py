@@ -12,6 +12,7 @@ from app.models.practice import PracticeAttempt, PracticeQuestion
 from app.services.gemini_client import generate_structured_json
 from app.services.progress_tracking import recalculate_topic_progress
 from app.services.retrieval import search_material_chunks
+from app.services.revision_scheduler import schedule_revision_for_topic
 from app.services.topic_extraction import (
     MAX_CONTEXT_CHARS,
     derive_page_bounds,
@@ -367,6 +368,11 @@ def evaluate_practice_answer(
         db.flush()
         if effective_topic_id is not None:
             recalculate_topic_progress(
+                db,
+                topic_id=effective_topic_id,
+                latest_attempt=attempt,
+            )
+            schedule_revision_for_topic(
                 db,
                 topic_id=effective_topic_id,
                 latest_attempt=attempt,

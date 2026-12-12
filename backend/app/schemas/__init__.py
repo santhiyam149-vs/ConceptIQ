@@ -1,6 +1,10 @@
 """Pydantic schemas package."""
 
-from app.schemas.dashboard import DashboardResponse, DashboardTopicItem
+from app.schemas.dashboard import (
+    DashboardResponse,
+    DashboardRevisionReminder,
+    DashboardTopicItem,
+)
 from app.schemas.health import HealthResponse
 from app.schemas.material import (
     MaterialChunkResponse,
@@ -21,6 +25,11 @@ from app.schemas.retrieval import (
     RetrievalSearchResponse,
     RetrievedPassageResponse,
 )
+from app.schemas.revision import (
+    RevisionListResponse,
+    RevisionRescheduleRequest,
+    RevisionResponse,
+)
 from app.schemas.topic import (
     SubtopicResponse,
     TopicExtractRequest,
@@ -31,6 +40,7 @@ from app.schemas.topic import (
 
 __all__ = [
     "DashboardResponse",
+    "DashboardRevisionReminder",
     "DashboardTopicItem",
     "HealthResponse",
     "MaterialChunkResponse",
@@ -45,6 +55,9 @@ __all__ = [
     "RetrievalSearchRequest",
     "RetrievalSearchResponse",
     "RetrievedPassageResponse",
+    "RevisionListResponse",
+    "RevisionRescheduleRequest",
+    "RevisionResponse",
     "SubtopicResponse",
     "TextMaterialCreate",
     "TopicExtractRequest",

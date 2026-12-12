@@ -1,0 +1,492 @@
+"""Smart revision scheduling, duplicate prevention, and reminder queries."""
+
+from dataclasses import dataclass
+from datetime import date, datetime, timedelta, timezone
+
+from sqlalchemy import case, func, select
+from sqlalchemy.orm import Session, selectinload
+
+from app.models.base import ensure_utc, utc_now
+from app.models.practice import PracticeAttempt
+from app.models.revision import Revision
+from app.models.topic import Topic
+from app.services.progress_tracking import TopicAttemptStats, get_topic_attempt_stats
+
+DB_STATUS_PENDING = "pending"
+DB_STATUS_COMPLETED = "completed"
+
+EFFECTIVE_DUE_TODAY = "due_today"
+EFFECTIVE_SCHEDULED = "scheduled"
+EFFECTIVE_OVERDUE = "overdue"
+EFFECTIVE_COMPLETED = "completed"
+VALID_EFFECTIVE_STATUSES = {
+    EFFECTIVE_DUE_TODAY,
+    EFFECTIVE_SCHEDULED,
+    EFFECTIVE_OVERDUE,
+    EFFECTIVE_COMPLETED,
+}
+
+PRIORITY_HIGH = "high"
+PRIORITY_MEDIUM = "medium"
+PRIORITY_LOW = "low"
+_PRIORITY_ORDER = {
+    PRIORITY_HIGH: 0,
+    PRIORITY_MEDIUM: 1,
+    PRIORITY_LOW: 2,
+}
+
+
+class RevisionSchedulerError(Exception):
+    """Domain error carrying an HTTP status code and safe client message."""
+
+    def __init__(self, status_code: int, detail: str) -> None:
+        super().__init__(detail)
+        self.status_code = status_code
+        self.detail = detail
+
+
+@dataclass(frozen=True)
+class RevisionRecordView:
+    """Enriched revision view combining database columns with dynamic status and stats."""
+
+    id: str
+    material_id: str
+    material_title: str | None
+    topic_id: str
+    topic_name: str
+    status: str
+    priority: str
+    reason: str | None
+    recommended_date: date
+    completed_at: datetime | None
+    created_at: datetime
+    updated_at: datetime
+    last_score: float | None
+
+
+def utc_today() -> date:
+    """Return the current UTC calendar date."""
+    return datetime.now(timezone.utc).date()
+
+
+def compute_effective_status(
+    db_status: str | None,
+    recommended_date: date,
+    *,
+    today: date | None = None,
+) -> str:
+    """Compute dynamic display/filter status from DB status and recommended_date."""
+    normalized = (db_status or "").strip().lower()
+    if normalized in {DB_STATUS_COMPLETED, "done"}:
+        return EFFECTIVE_COMPLETED
+    ref_today = today or utc_today()
+    if recommended_date < ref_today:
+        return EFFECTIVE_OVERDUE
+    if recommended_date == ref_today:
+        return EFFECTIVE_DUE_TODAY
+    return EFFECTIVE_SCHEDULED
+
+
+def _truncate_text(text: str, max_len: int = 120) -> str:
+    """Shorten explanatory snippets cleanly for concise UI display."""
+    cleaned = " ".join(text.split())
+    if len(cleaned) <= max_len:
+        return cleaned
+    return f"{cleaned[: max_len - 3].rstrip()}..."
+
+
+def determine_revision_plan(
+    *,
+    mastery_score: float,
+    latest_score: float,
+    is_correct: bool,
+    misconception: str | None,
+    completed_history_count: int = 0,
+) -> tuple[str, int, str]:
+    """Compute (priority, interval_days, reason) from topic mastery and latest attempt.
+
+    Rules:
+    - High priority: mastery < 50 OR latest_score < 50 (latest low score always overrides mastery).
+      - Very low score (< 35) or significant misconception (not correct or low score): today (0 days).
+      - Otherwise: 1 day.
+    - Medium priority: (50 <= mastery < 80 with latest_score >= 50) OR (mastery >= 80 with 50 <= latest_score < 70).
+      - Misconception detected: 2 days.
+      - Otherwise: 3 days.
+    - Low priority: mastery >= 80 AND latest_score >= 70.
+      - Base 7 days; completed revision history extends conservatively up to 14 days
+        (unless a misconception was noted, which keeps it at 7 days).
+    """
+    mastery = max(0.0, min(100.0, float(mastery_score)))
+    latest = max(0.0, min(100.0, float(latest_score)))
+    clean_misconception = (misconception or "").strip()
+    has_misconception = bool(clean_misconception)
+
+    if mastery < 50.0 or latest < 50.0:
+        has_significant_misconception = has_misconception and (
+            not is_correct or latest < 60.0 or mastery < 50.0
+        )
+        if latest < 35.0 or has_significant_misconception:
+            interval_days = 0
+        else:
+            interval_days = 1
+
+        if has_misconception:
+            reason = (
+                f"Misconception noted (latest {round(latest)}%, mastery {round(mastery)}%): "
+                f"{_truncate_text(clean_misconception)}"
+            )
+        elif latest < 50.0 and mastery >= 50.0:
+            reason = (
+                f"Recent score dropped to {round(latest)}% despite {round(mastery)}% mastery; "
+                f"review {'today' if interval_days == 0 else 'within 1 day'}."
+            )
+        else:
+            reason = (
+                f"Needs practice (latest {round(latest)}%, mastery {round(mastery)}%); "
+                f"review {'today' if interval_days == 0 else 'within 1 day'}."
+            )
+        return PRIORITY_HIGH, interval_days, reason
+
+    if mastery < 80.0 or latest < 70.0:
+        interval_days = 2 if has_misconception else 3
+        if has_misconception:
+            reason = (
+                f"Misconception detected (latest {round(latest)}%, mastery {round(mastery)}%): "
+                f"{_truncate_text(clean_misconception)}"
+            )
+        elif mastery >= 80.0 and latest < 70.0:
+            reason = (
+                f"Recent score ({round(latest)}%) dipped below 70% despite {round(mastery)}% mastery; "
+                f"revisit in {interval_days} days."
+            )
+        else:
+            reason = (
+                f"Developing mastery ({round(mastery)}%, latest {round(latest)}%); "
+                f"review in {interval_days} days."
+            )
+        return PRIORITY_MEDIUM, interval_days, reason
+
+    if has_misconception:
+        interval_days = 7
+        reason = (
+            f"Strong mastery ({round(mastery)}%) with minor misconception; "
+            f"maintenance review in 7 days."
+        )
+    else:
+        bonus_days = min(7, max(0, completed_history_count) * 3)
+        interval_days = min(14, 7 + bonus_days)
+        if completed_history_count > 0:
+            reason = (
+                f"Mastered ({round(mastery)}%, latest {round(latest)}%) with "
+                f"{completed_history_count} completed {'review' if completed_history_count == 1 else 'reviews'}; "
+                f"spaced review in {interval_days} days."
+            )
+        else:
+            reason = (
+                f"Mastered ({round(mastery)}%, latest {round(latest)}%); "
+                f"maintenance review in {interval_days} days."
+            )
+
+    return PRIORITY_LOW, interval_days, reason
+
+
+def schedule_revision_for_topic(
+    db: Session,
+    *,
+    topic_id: str,
+    latest_attempt: PracticeAttempt,
+    today: date | None = None,
+) -> Revision | None:
+    """Create or update the single active revision for a topic inside the active transaction."""
+    topic = db.get(Topic, topic_id)
+    if topic is None:
+        return None
+
+    ref_today = today or utc_today()
+    latest_score = (
+        float(latest_attempt.score)
+        if latest_attempt.score is not None
+        else (100.0 if latest_attempt.is_correct else 0.0)
+    )
+    is_correct = bool(latest_attempt.is_correct) if latest_attempt.is_correct is not None else latest_score >= 70.0
+
+    completed_count = int(
+        db.scalar(
+            select(func.count(Revision.id)).where(
+                Revision.topic_id == topic_id,
+                Revision.status == DB_STATUS_COMPLETED,
+            )
+        )
+        or 0
+    )
+
+    priority, interval_days, reason = determine_revision_plan(
+        mastery_score=float(topic.mastery_score),
+        latest_score=latest_score,
+        is_correct=is_correct,
+        misconception=latest_attempt.misconception,
+        completed_history_count=completed_count,
+    )
+    recommended_date = ref_today + timedelta(days=interval_days)
+
+    existing_active = db.scalars(
+        select(Revision)
+        .where(
+            Revision.topic_id == topic_id,
+            Revision.status != DB_STATUS_COMPLETED,
+        )
+        .order_by(Revision.created_at.desc(), Revision.id.desc())
+    ).first()
+
+    if existing_active is not None:
+        existing_active.material_id = topic.material_id
+        existing_active.status = DB_STATUS_PENDING
+        existing_active.priority = priority
+        existing_active.reason = reason
+        existing_active.recommended_date = recommended_date
+        existing_active.completed_at = None
+        db.flush()
+        return existing_active
+
+    revision = Revision(
+        material_id=topic.material_id,
+        topic_id=topic.id,
+        status=DB_STATUS_PENDING,
+        priority=priority,
+        reason=reason,
+        recommended_date=recommended_date,
+        completed_at=None,
+    )
+    db.add(revision)
+    db.flush()
+    return revision
+
+
+def _to_record_view(
+    revision: Revision,
+    stats: TopicAttemptStats | None,
+    *,
+    today: date,
+) -> RevisionRecordView:
+    """Convert a Revision ORM object with eager-loaded relations into RevisionRecordView."""
+    material_title = revision.material.title if getattr(revision, "material", None) is not None else None
+    topic_name = revision.topic.name if getattr(revision, "topic", None) is not None else "Topic"
+    effective_status = compute_effective_status(
+        revision.status,
+        revision.recommended_date,
+        today=today,
+    )
+    raw_priority = (revision.priority or PRIORITY_MEDIUM).strip().lower()
+    priority = raw_priority if raw_priority in _PRIORITY_ORDER else PRIORITY_MEDIUM
+
+    return RevisionRecordView(
+        id=revision.id,
+        material_id=revision.material_id,
+        material_title=material_title,
+        topic_id=revision.topic_id,
+        topic_name=topic_name,
+        status=effective_status,
+        priority=priority,
+        reason=revision.reason,
+        recommended_date=revision.recommended_date,
+        completed_at=ensure_utc(revision.completed_at),
+        created_at=ensure_utc(revision.created_at),  # type: ignore[arg-type]
+        updated_at=ensure_utc(revision.updated_at),  # type: ignore[arg-type]
+        last_score=stats.last_score if stats is not None else None,
+    )
+
+
+def _fetch_revision_or_404(db: Session, revision_id: str) -> Revision:
+    """Load a Revision with Topic and StudyMaterial eagerly, or raise 404."""
+    revision = db.scalars(
+        select(Revision)
+        .options(selectinload(Revision.topic), selectinload(Revision.material))
+        .where(Revision.id == revision_id)
+    ).first()
+    if revision is None:
+        raise RevisionSchedulerError(404, f"Revision '{revision_id}' not found.")
+    return revision
+
+
+def list_revisions(
+    db: Session,
+    *,
+    status_filter: str | None = None,
+    material_id: str | None = None,
+    today: date | None = None,
+) -> list[RevisionRecordView]:
+    """List revisions with dynamic status filtering and batched topic statistics."""
+    ref_today = today or utc_today()
+    clean_status: str | None = None
+    if status_filter and status_filter.strip():
+        normalized = status_filter.strip().lower()
+        if normalized != "all":
+            if normalized not in VALID_EFFECTIVE_STATUSES:
+                raise RevisionSchedulerError(
+                    422,
+                    "Status must be one of: due_today, scheduled, overdue, completed.",
+                )
+            clean_status = normalized
+
+    stmt = (
+        select(Revision)
+        .options(selectinload(Revision.topic), selectinload(Revision.material))
+    )
+    if material_id and material_id.strip() and material_id.strip().lower() != "all":
+        stmt = stmt.where(Revision.material_id == material_id.strip())
+
+    if clean_status == EFFECTIVE_COMPLETED:
+        stmt = stmt.where(Revision.status == DB_STATUS_COMPLETED)
+    elif clean_status == EFFECTIVE_OVERDUE:
+        stmt = stmt.where(
+            Revision.status != DB_STATUS_COMPLETED,
+            Revision.recommended_date < ref_today,
+        )
+    elif clean_status == EFFECTIVE_DUE_TODAY:
+        stmt = stmt.where(
+            Revision.status != DB_STATUS_COMPLETED,
+            Revision.recommended_date == ref_today,
+        )
+    elif clean_status == EFFECTIVE_SCHEDULED:
+        stmt = stmt.where(
+            Revision.status != DB_STATUS_COMPLETED,
+            Revision.recommended_date > ref_today,
+        )
+
+    rows = list(db.scalars(stmt).all())
+    stats_map = get_topic_attempt_stats(db, [row.topic_id for row in rows])
+    views = [
+        _to_record_view(row, stats_map.get(row.topic_id), today=ref_today)
+        for row in rows
+    ]
+
+    if clean_status is not None:
+        views = [view for view in views if view.status == clean_status]
+
+    views.sort(
+        key=lambda item: (
+            1 if item.status == EFFECTIVE_COMPLETED else 0,
+            -(item.completed_at.timestamp() if item.completed_at else 0.0)
+            if item.status == EFFECTIVE_COMPLETED
+            else 0.0,
+            item.recommended_date,
+            _PRIORITY_ORDER.get(item.priority, 1),
+            item.topic_name.lower(),
+        )
+    )
+    return views
+
+
+def complete_revision(
+    db: Session,
+    *,
+    revision_id: str,
+    today: date | None = None,
+) -> RevisionRecordView:
+    """Mark a revision completed idempotently and return its enriched view."""
+    ref_today = today or utc_today()
+    revision = _fetch_revision_or_404(db, revision_id)
+
+    try:
+        if revision.status != DB_STATUS_COMPLETED:
+            revision.status = DB_STATUS_COMPLETED
+            revision.completed_at = utc_now()
+            db.commit()
+        elif revision.completed_at is None:
+            revision.completed_at = utc_now()
+            db.commit()
+    except Exception:
+        db.rollback()
+        raise
+
+    refreshed = _fetch_revision_or_404(db, revision_id)
+    stats_map = get_topic_attempt_stats(db, [refreshed.topic_id])
+    return _to_record_view(refreshed, stats_map.get(refreshed.topic_id), today=ref_today)
+
+
+def reschedule_revision(
+    db: Session,
+    *,
+    revision_id: str,
+    recommended_date: date,
+    today: date | None = None,
+) -> RevisionRecordView:
+    """Reschedule a revision, enforcing at most one active revision per topic."""
+    ref_today = today or utc_today()
+    revision = _fetch_revision_or_404(db, revision_id)
+
+    duplicate_active = db.scalars(
+        select(Revision.id).where(
+            Revision.topic_id == revision.topic_id,
+            Revision.status != DB_STATUS_COMPLETED,
+            Revision.id != revision.id,
+        )
+    ).first()
+    if duplicate_active is not None:
+        raise RevisionSchedulerError(
+            409,
+            "An active revision already exists for this topic.",
+        )
+
+    try:
+        revision.recommended_date = recommended_date
+        revision.status = DB_STATUS_PENDING
+        revision.completed_at = None
+        db.commit()
+    except Exception:
+        db.rollback()
+        raise
+
+    refreshed = _fetch_revision_or_404(db, revision_id)
+    stats_map = get_topic_attempt_stats(db, [refreshed.topic_id])
+    return _to_record_view(refreshed, stats_map.get(refreshed.topic_id), today=ref_today)
+
+
+def get_due_revision_summary(
+    db: Session,
+    *,
+    limit: int = 10,
+    today: date | None = None,
+) -> tuple[int, list[RevisionRecordView]]:
+    """Return total due/overdue count and sorted top reminders for Dashboard."""
+    ref_today = today or utc_today()
+    due_filter = (
+        Revision.status != DB_STATUS_COMPLETED,
+        Revision.recommended_date <= ref_today,
+    )
+
+    due_count = int(
+        db.scalar(select(func.count(Revision.id)).where(*due_filter)) or 0
+    )
+    if due_count == 0:
+        return 0, []
+
+    priority_rank_expr = case(
+        (Revision.priority == PRIORITY_HIGH, 0),
+        (Revision.priority == PRIORITY_MEDIUM, 1),
+        (Revision.priority == PRIORITY_LOW, 2),
+        else_=1,
+    )
+
+    rows = list(
+        db.scalars(
+            select(Revision)
+            .join(Revision.topic)
+            .options(selectinload(Revision.topic), selectinload(Revision.material))
+            .where(*due_filter)
+            .order_by(
+                priority_rank_expr.asc(),
+                Revision.recommended_date.asc(),
+                Topic.mastery_score.asc(),
+                Revision.created_at.asc(),
+            )
+            .limit(max(1, limit))
+        ).all()
+    )
+
+    stats_map = get_topic_attempt_stats(db, [row.topic_id for row in rows])
+    reminders = [
+        _to_record_view(row, stats_map.get(row.topic_id), today=ref_today)
+        for row in rows
+    ]
+    return due_count, reminders

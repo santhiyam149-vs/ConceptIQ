@@ -6,7 +6,11 @@ from sqlalchemy.orm import Session
 from app.core.database import get_db
 from app.models.base import ensure_utc
 from app.models.topic import Topic
-from app.schemas.dashboard import DashboardResponse, DashboardTopicItem
+from app.schemas.dashboard import (
+    DashboardResponse,
+    DashboardRevisionReminder,
+    DashboardTopicItem,
+)
 from app.schemas.material import MaterialResponse
 from app.services.progress_tracking import (
     STATUS_NOT_TESTED,
@@ -87,6 +91,20 @@ def get_dashboard(db: Session = Depends(get_db)) -> DashboardResponse:
         recent_materials=[
             MaterialResponse.model_validate(mat) for mat in summary.recent_materials
         ],
-        revisions_due_count=0,
-        revision_reminders=[],
+        revisions_due_count=summary.revisions_due_count,
+        revision_reminders=[
+            DashboardRevisionReminder(
+                id=rem.id,
+                material_id=rem.material_id,
+                material_title=rem.material_title,
+                topic_id=rem.topic_id,
+                topic_name=rem.topic_name,
+                recommended_date=rem.recommended_date,
+                status=rem.status,  # type: ignore[arg-type]
+                priority=rem.priority,  # type: ignore[arg-type]
+                reason=rem.reason,
+                last_score=rem.last_score,
+            )
+            for rem in summary.revision_reminders
+        ],
     )
