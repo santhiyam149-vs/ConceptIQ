@@ -334,8 +334,7 @@ Students use weak-topic information, revision planning, and learning history to 
 
 ### Development and Deployment
 - Git and GitHub
-- Vercel — planned frontend hosting
-- Render — planned backend hosting
+- Render — planned frontend & backend hosting
 
 ---
 
