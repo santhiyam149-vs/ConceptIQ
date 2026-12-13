@@ -5,6 +5,8 @@
 document.addEventListener('DOMContentLoaded', async () => {
   const { t, escapeHtml, formatDate, showToast, confirmDialog, initShell } = window.ConceptIQUI;
   const API = window.ConceptIQAPI;
+  const getContentLang = () => (typeof API.getContentLanguage === 'function' ? API.getContentLanguage() : 'en');
+  const setContentLang = (lang) => (typeof API.setContentLanguage === 'function' ? API.setContentLanguage(lang) : (lang === 'hi' ? 'hi' : 'en'));
 
   const form = document.getElementById('material-upload-form');
   const titleInput = document.getElementById('material-title');
@@ -243,7 +245,7 @@ document.addEventListener('DOMContentLoaded', async () => {
     clearErrors();
 
     const title = titleInput.value.trim();
-    const language = langSelect.value === 'hi' ? 'hi' : 'en';
+    const language = setContentLang(langSelect.value === 'hi' ? 'hi' : 'en');
     let valid = true;
 
     if (title.length < 3) {
@@ -311,7 +313,7 @@ document.addEventListener('DOMContentLoaded', async () => {
     submitBtn.textContent = t('up_process_btn');
 
     form.reset();
-    langSelect.value = API.getPreferredLanguage();
+    langSelect.value = language;
     setSelectedFile(null);
     charCountEl.textContent = `0 ${t('up_chars')}`;
 
@@ -533,6 +535,13 @@ document.addEventListener('DOMContentLoaded', async () => {
   });
 
   langFilter.addEventListener('change', renderMaterials);
+
+  if (langSelect) {
+    langSelect.value = getContentLang();
+    langSelect.addEventListener('change', () => {
+      setContentLang(langSelect.value);
+    });
+  }
 
   let authReady = false;
   const authUser = await initShell({

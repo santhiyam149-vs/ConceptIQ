@@ -5,6 +5,8 @@
 document.addEventListener('DOMContentLoaded', async () => {
   const { t: uiTranslate, escapeHtml, showToast, initShell } = window.ConceptIQUI;
   const API = window.ConceptIQAPI;
+  const getContentLang = () => (typeof API.getContentLanguage === 'function' ? API.getContentLanguage() : 'en');
+  const setContentLang = (lang) => (typeof API.setContentLanguage === 'function' ? API.setContentLanguage(lang) : (lang === 'hi' ? 'hi' : 'en'));
 
   const QUIZ_EN_FALLBACKS = {
     quiz_results_title: 'Quiz Results',
@@ -145,7 +147,7 @@ document.addEventListener('DOMContentLoaded', async () => {
         topicId: topicSelect.value || '',
         difficulty: difficultySelect.value || 'adaptive',
         questionType: questionTypeSelect.value || 'concept_explanation',
-        language: languageSelect.value || API.getPreferredLanguage()
+        language: languageSelect.value || getContentLang()
       }));
     } catch (_) {
       // Ignore storage failures
@@ -257,9 +259,11 @@ document.addEventListener('DOMContentLoaded', async () => {
   let preMaterialId = urlMaterialId || API.getSelectedMaterialId() || savedSession.materialId || '';
   let preTopicId = urlTopicId || API.getSelectedTopicId() || savedSession.topicId || '';
 
-  if (urlLanguage === 'en' || urlLanguage === 'hi') {
-    API.setPreferredLanguage(urlLanguage);
-  }
+  const initialContentLang = (urlLanguage === 'en' || urlLanguage === 'hi')
+    ? setContentLang(urlLanguage)
+    : getContentLang();
+  if (languageSelect) languageSelect.value = initialContentLang;
+  if (quizLanguageSelect) quizLanguageSelect.value = initialContentLang;
 
   if (DIFFICULTIES.includes(urlDifficulty)) {
     difficultySelect.value = urlDifficulty;
@@ -283,8 +287,9 @@ document.addEventListener('DOMContentLoaded', async () => {
   function syncSessionLanguageNotice(selectedLang) {
     if (activeSessionIndex < 0 || !sessionEntries[activeSessionIndex]) return;
     const entryLang = sessionEntries[activeSessionIndex].language || 'en';
+    const uiLang = API.getPreferredLanguage();
     if (selectedLang !== entryLang) {
-      contextStatusEl.innerHTML = selectedLang === 'hi'
+      contextStatusEl.innerHTML = uiLang === 'hi'
         ? `<span class="text-xs muted">आगामी प्रश्नों और उत्तर मूल्यांकन की भाषा <strong>${escapeHtml(formatLanguageName(selectedLang))}</strong> चुनी गई है।</span>`
         : `<span class="text-xs muted">Upcoming questions &amp; feedback language set to <strong>${escapeHtml(formatLanguageName(selectedLang))}</strong>.</span>`;
     } else if (contextStatusEl.textContent) {
@@ -294,12 +299,10 @@ document.addEventListener('DOMContentLoaded', async () => {
 
   let authReady = false;
   const authUser = await initShell({
-    onLanguageChange: (lang) => {
-      languageSelect.value = lang;
-      if (quizLanguageSelect) quizLanguageSelect.value = lang;
+    onLanguageChange: () => {
       saveSessionState();
       syncConceptMapLinks();
-      syncSessionLanguageNotice(lang);
+      syncSessionLanguageNotice(languageSelect.value || getContentLang());
       if (materialSelect && materialSelect.options.length > 0) {
         materialSelect.options[0].textContent = t('prac_select_mat');
       }
@@ -399,7 +402,7 @@ document.addEventListener('DOMContentLoaded', async () => {
       ? fb.page_number
       : (fb.source_page !== undefined && fb.source_page !== null && fb.source_page !== '' ? fb.source_page : null);
 
-    const activeLang = API.getPreferredLanguage();
+    const activeLang = (fb && fb.language) || (questionObj && questionObj.language) || languageSelect.value || getContentLang();
     const matId = materialSelect.value || (questionObj && questionObj.material_id) || '';
     const topId = topicSelect.value || (questionObj && questionObj.topic_id) || '';
     const askSubject = (questionObj && (questionObj.topic_name || questionObj.prompt || questionObj.question)) || '';
@@ -647,7 +650,7 @@ document.addEventListener('DOMContentLoaded', async () => {
     quizTopicSelect.innerHTML = `<option value="">${escapeHtml(t('label_all_topics'))}</option>`;
     if (!materialId) return;
 
-    const lang = quizLanguageSelect ? quizLanguageSelect.value : API.getPreferredLanguage();
+    const lang = quizLanguageSelect ? quizLanguageSelect.value : getContentLang();
     const res = await API.listTopics({ materialId, language: lang });
     if (res.ok) {
       const topics = Array.isArray(res.data) ? res.data : (res.data && res.data.items) || [];
@@ -706,7 +709,7 @@ document.addEventListener('DOMContentLoaded', async () => {
       renderQuizStage();
       return;
     }
-    const lang = quizLanguageSelect ? quizLanguageSelect.value : API.getPreferredLanguage();
+    const lang = quizLanguageSelect ? quizLanguageSelect.value : getContentLang();
     const res = await API.getQuizSummary({ materialId, language: lang });
     if (!res.ok || !res.data) {
       quizSummary = null;
@@ -1042,7 +1045,7 @@ document.addEventListener('DOMContentLoaded', async () => {
     }
     if (isGeneratingQuiz) return;
 
-    const lang = quizLanguageSelect ? (quizLanguageSelect.value === 'hi' ? 'hi' : 'en') : 'en';
+    const lang = quizLanguageSelect ? (quizLanguageSelect.value === 'hi' ? 'hi' : 'en') : getContentLang();
     const focusWeak = opts.focusWeakTopics !== undefined
       ? Boolean(opts.focusWeakTopics)
       : Boolean(quizFocusWeakCheckbox ? quizFocusWeakCheckbox.checked : true);
@@ -1098,7 +1101,7 @@ document.addEventListener('DOMContentLoaded', async () => {
       try { quizStageCardEl.scrollIntoView({ behavior: 'smooth', block: 'start' }); } catch (_) {}
     }
 
-    const lang = quizLanguageSelect ? quizLanguageSelect.value : API.getPreferredLanguage();
+    const lang = quizLanguageSelect ? quizLanguageSelect.value : getContentLang();
     const res = await API.getQuizSet(cleanId, lang);
     loadingQuizSetId = null;
     if (!res.ok || !res.data) {
@@ -1129,7 +1132,7 @@ document.addEventListener('DOMContentLoaded', async () => {
       try { quizStageCardEl.scrollIntoView({ behavior: 'smooth', block: 'start' }); } catch (_) {}
     }
 
-    const lang = quizLanguageSelect ? quizLanguageSelect.value : API.getPreferredLanguage();
+    const lang = quizLanguageSelect ? quizLanguageSelect.value : getContentLang();
     const res = await API.getQuizResult(cleanId, lang);
     loadingQuizSetId = null;
 
@@ -1155,7 +1158,7 @@ document.addEventListener('DOMContentLoaded', async () => {
       return;
     }
 
-    const lang = quizLanguageSelect ? (quizLanguageSelect.value === 'hi' ? 'hi' : 'en') : 'en';
+    const lang = quizLanguageSelect ? (quizLanguageSelect.value === 'hi' ? 'hi' : 'en') : getContentLang();
     isSubmittingQuiz = true;
     quizValidationErr = '';
     renderActiveQuizRunner();
@@ -1210,10 +1213,19 @@ document.addEventListener('DOMContentLoaded', async () => {
   questionTypeSelect.addEventListener('change', saveSessionState);
 
   languageSelect.addEventListener('change', () => {
-    if (quizLanguageSelect) quizLanguageSelect.value = languageSelect.value;
+    const chosen = setContentLang(languageSelect.value);
+    if (quizLanguageSelect) quizLanguageSelect.value = chosen;
     saveSessionState();
+    syncSessionLanguageNotice(chosen);
     if (materialSelect.value) {
       loadTopicsForMaterial(materialSelect.value);
+    }
+    if (quizMaterialSelect && quizMaterialSelect.value) {
+      loadQuizTopicsForMaterial(quizMaterialSelect.value);
+      loadQuizSummary(quizMaterialSelect.value);
+    }
+    if (activeQuizResult && activeQuizResult.quiz_set_id) {
+      loadQuizResultView(activeQuizResult.quiz_set_id);
     }
   });
 
@@ -1350,8 +1362,13 @@ document.addEventListener('DOMContentLoaded', async () => {
 
   if (quizLanguageSelect) {
     quizLanguageSelect.addEventListener('change', () => {
-      if (languageSelect) languageSelect.value = quizLanguageSelect.value;
+      const chosen = setContentLang(quizLanguageSelect.value);
+      if (languageSelect) languageSelect.value = chosen;
       saveSessionState();
+      syncSessionLanguageNotice(chosen);
+      if (materialSelect && materialSelect.value) {
+        loadTopicsForMaterial(materialSelect.value);
+      }
       if (quizMaterialSelect && quizMaterialSelect.value) {
         loadQuizTopicsForMaterial(quizMaterialSelect.value);
         loadQuizSummary(quizMaterialSelect.value);

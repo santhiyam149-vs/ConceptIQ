@@ -145,7 +145,6 @@
     if (!API) return;
 
     const buttons = document.querySelectorAll('[data-lang-choice]');
-    const syncedSelects = document.querySelectorAll('select[data-sync-language="true"]');
 
     function applyLanguage(lang, notify = false) {
       const normalized = API.setPreferredLanguage(lang);
@@ -153,9 +152,6 @@
         const active = btn.getAttribute('data-lang-choice') === normalized;
         btn.classList.toggle('active', active);
         btn.setAttribute('aria-pressed', String(active));
-      });
-      syncedSelects.forEach((sel) => {
-        if (sel.value !== normalized) sel.value = normalized;
       });
       if (global.ConceptIQI18n && typeof global.ConceptIQI18n.applyTranslations === 'function') {
         global.ConceptIQI18n.applyTranslations(normalized);
@@ -171,12 +167,6 @@
     buttons.forEach((btn) => {
       btn.addEventListener('click', () => {
         applyLanguage(btn.getAttribute('data-lang-choice'), true);
-      });
-    });
-
-    syncedSelects.forEach((sel) => {
-      sel.addEventListener('change', () => {
-        applyLanguage(sel.value, true);
       });
     });
   }

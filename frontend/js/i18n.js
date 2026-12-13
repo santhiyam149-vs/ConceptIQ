@@ -67,8 +67,8 @@
       label_needs_retry: 'Needs retry',
       err_service_unavailable: 'Service unavailable right now',
       err_check_back: 'Please check back in a moment.',
-      toast_lang_en: 'Learning content language: English',
-      toast_lang_hi: 'Learning content language: Hindi (हिन्दी)',
+      toast_lang_en: 'Website language: English',
+      toast_lang_hi: 'Website language: Hindi (हिन्दी)',
 
       // Mastery & Revision statuses
       status_mastered: 'Mastered',
@@ -660,8 +660,8 @@
       label_needs_retry: 'पुनः प्रयास आवश्यक',
       err_service_unavailable: 'सेवा अभी उपलब्ध नहीं है',
       err_check_back: 'कृपया कुछ समय बाद पुनः प्रयास करें।',
-      toast_lang_en: 'अध्ययन सामग्री भाषा: अंग्रेज़ी (English)',
-      toast_lang_hi: 'अध्ययन सामग्री भाषा: हिन्दी (Hindi)',
+      toast_lang_en: 'वेबसाइट भाषा: अंग्रेज़ी (English)',
+      toast_lang_hi: 'वेबसाइट भाषा: हिन्दी (Hindi)',
 
       // Mastery & Revision statuses
       status_mastered: 'महारत प्राप्त',

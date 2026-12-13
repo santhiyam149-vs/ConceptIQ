@@ -6,6 +6,7 @@
 (function (global) {
   const DEFAULT_API_BASE = 'http://127.0.0.1:8000/api/v1';
   const STORAGE_KEY_LANG = 'conceptiq_preferred_language';
+  const STORAGE_KEY_CONTENT_LANG = 'conceptiq_content_language';
   const STORAGE_KEY_MATERIAL = 'conceptiq_selected_material_id';
   const STORAGE_KEY_TOPIC = 'conceptiq_selected_topic_id';
   const STORAGE_KEY_TOKEN = 'conceptiq_auth_token';
@@ -31,6 +32,19 @@
     return normalized;
   }
 
+  function getContentLanguage() {
+    const saved = global.localStorage ? global.localStorage.getItem(STORAGE_KEY_CONTENT_LANG) : null;
+    return saved === 'hi' ? 'hi' : 'en';
+  }
+
+  function setContentLanguage(lang) {
+    const normalized = lang === 'hi' ? 'hi' : 'en';
+    if (global.localStorage) {
+      global.localStorage.setItem(STORAGE_KEY_CONTENT_LANG, normalized);
+    }
+    return normalized;
+  }
+
   function getSelectedMaterialId() {
     return global.localStorage ? (global.localStorage.getItem(STORAGE_KEY_MATERIAL) || '') : '';
   }
@@ -49,6 +63,7 @@
     if (global.localStorage) {
       global.localStorage.removeItem(STORAGE_KEY_MATERIAL);
       global.localStorage.removeItem(STORAGE_KEY_TOPIC);
+      global.localStorage.removeItem(STORAGE_KEY_CONTENT_LANG);
       global.localStorage.removeItem('conceptiq_last_activity_at');
     }
     if (global.sessionStorage) {
@@ -220,6 +235,8 @@
   const ConceptIQAPI = {
     getPreferredLanguage,
     setPreferredLanguage,
+    getContentLanguage,
+    setContentLanguage,
     getSelectedMaterialId,
     setSelectedMaterialId,
     getSelectedTopicId,
@@ -338,7 +355,7 @@
         method: 'POST',
         body: JSON.stringify({
           material_id: materialId,
-          language: language || getPreferredLanguage(),
+          language: language || getContentLanguage(),
           force: Boolean(force)
         }),
         timeoutMs: 180000
@@ -350,7 +367,7 @@
         method: 'POST',
         body: JSON.stringify({
           material_id: materialId,
-          language: language || getPreferredLanguage(),
+          language: language || getContentLanguage(),
           force: Boolean(force)
         }),
         timeoutMs: 90000
@@ -377,7 +394,7 @@
     getQuizSummary({ materialId, language } = {}) {
       const qs = new URLSearchParams();
       if (materialId) qs.set('material_id', materialId);
-      const lang = language || getPreferredLanguage();
+      const lang = language || getContentLanguage();
       if (lang) qs.set('language', lang);
       return request(`/practice/quiz/summary?${qs.toString()}`);
     },
@@ -391,7 +408,7 @@
     },
 
     getQuizSet(quizSetId, language) {
-      const lang = language || getPreferredLanguage();
+      const lang = language || getContentLanguage();
       const qs = lang ? `?language=${encodeURIComponent(lang)}` : '';
       return request(`/practice/quiz/sets/${encodeURIComponent(quizSetId)}${qs}`);
     },
@@ -404,7 +421,7 @@
     },
 
     getQuizResult(quizSetId, language) {
-      const lang = language || getPreferredLanguage();
+      const lang = language || getContentLanguage();
       const qs = lang ? `?language=${encodeURIComponent(lang)}` : '';
       return request(`/practice/quiz/sets/${encodeURIComponent(quizSetId)}/result${qs}`);
     },

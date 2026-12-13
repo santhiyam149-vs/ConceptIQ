@@ -1270,7 +1270,7 @@ document.addEventListener('DOMContentLoaded', async () => {
     applyMapTransform();
   });
 
-  window.addEventListener('pointerup', () => {
+  function endMapDrag() {
     if (!dragState.active) return;
     if (dragState.moved && dragState.canPan) {
       lastDragEndedAt = Date.now();
@@ -1279,7 +1279,10 @@ document.addEventListener('DOMContentLoaded', async () => {
     dragState.moved = false;
     const canvasWrap = document.getElementById('map-canvas-wrap');
     if (canvasWrap) canvasWrap.classList.remove('is-panning');
-  });
+  }
+
+  window.addEventListener('pointerup', endMapDrag);
+  window.addEventListener('pointercancel', endMapDrag);
 
   window.addEventListener('keydown', (e) => {
     if (e.key === 'Escape' && isMapModalOpen) {

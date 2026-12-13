@@ -5,6 +5,8 @@
 document.addEventListener('DOMContentLoaded', async () => {
   const { t, escapeHtml, showToast, initShell } = window.ConceptIQUI;
   const API = window.ConceptIQAPI;
+  const getContentLang = () => (typeof API.getContentLanguage === 'function' ? API.getContentLanguage() : 'en');
+  const setContentLang = (lang) => (typeof API.setContentLanguage === 'function' ? API.setContentLanguage(lang) : (lang === 'hi' ? 'hi' : 'en'));
 
   const STARTER_PROMPTS = {
     en: [
@@ -127,9 +129,10 @@ document.addEventListener('DOMContentLoaded', async () => {
     }
   }
 
-  if (urlLanguage === 'en' || urlLanguage === 'hi') {
-    API.setPreferredLanguage(urlLanguage);
-  }
+  const initialContentLang = (urlLanguage === 'en' || urlLanguage === 'hi')
+    ? setContentLang(urlLanguage)
+    : getContentLang();
+  if (languageSelect) languageSelect.value = initialContentLang;
 
   if (initialQuery) questionInput.value = initialQuery;
 
@@ -235,15 +238,23 @@ document.addEventListener('DOMContentLoaded', async () => {
     renderStarterPrompts();
 
     if (!currentTurns.length) {
-      conversationEl.innerHTML = `
-        <div class="empty-state">
-          <span class="icon-box icon-box-green">💬</span>
-          <h4>${escapeHtml(activeConversationId ? t('ask_continue_title') : t('ask_empty_title'))}</h4>
-          <p>${escapeHtml(activeConversationId ? t('ask_continue_sub') : t('ask_empty_sub'))}</p>
-        </div>
-      `;
+      if (activeConversationId) {
+        conversationEl.classList.remove('hidden');
+        conversationEl.innerHTML = `
+          <div class="empty-state">
+            <span class="icon-box icon-box-green">💬</span>
+            <h4>${escapeHtml(t('ask_continue_title'))}</h4>
+            <p>${escapeHtml(t('ask_continue_sub'))}</p>
+          </div>
+        `;
+      } else {
+        conversationEl.innerHTML = '';
+        conversationEl.classList.add('hidden');
+      }
       return;
     }
+
+    conversationEl.classList.remove('hidden');
 
     conversationEl.innerHTML = currentTurns.map((turn, idx) => {
       const matParam = turn.materialId || selectedMaterialId || '';
@@ -397,7 +408,7 @@ document.addEventListener('DOMContentLoaded', async () => {
     const res = await API.listHistory({
       type: 'ask',
       materialId: selectedMaterialId || 'all',
-      language: API.getPreferredLanguage()
+      language: languageSelect.value || getContentLang()
     });
     if (!res.ok || !res.data) return;
 
@@ -480,8 +491,7 @@ document.addEventListener('DOMContentLoaded', async () => {
 
   let authReady = false;
   const authUser = await initShell({
-    onLanguageChange: (lang) => {
-      languageSelect.value = lang;
+    onLanguageChange: () => {
       if (materialSelect && materialSelect.options.length > 0) {
         materialSelect.options[0].textContent = t('ask_select_mat');
       }
@@ -501,6 +511,7 @@ document.addEventListener('DOMContentLoaded', async () => {
   authReady = true;
 
   languageSelect.addEventListener('change', () => {
+    setContentLang(languageSelect.value);
     if (selectedMaterialId) {
       loadTopicsForMaterial(selectedMaterialId);
     }
