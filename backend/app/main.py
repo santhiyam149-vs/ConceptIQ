@@ -12,7 +12,9 @@ from app.core.database import init_db
 
 @asynccontextmanager
 async def lifespan(_app: FastAPI):
-    """Initialize database tables on startup."""
+    """Validate secrets, ensure upload storage, and initialize database tables on startup."""
+    settings.resolved_jwt_secret()
+    settings.resolved_upload_dir.mkdir(parents=True, exist_ok=True)
     init_db()
     yield
 

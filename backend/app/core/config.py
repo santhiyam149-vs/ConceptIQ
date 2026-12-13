@@ -65,18 +65,33 @@ class Settings(BaseSettings):
     @field_validator("cors_origins", mode="before")
     @classmethod
     def parse_cors_origins(cls, value: str | list[str]) -> list[str]:
-        """Parse comma-separated or JSON-array CORS origins from env."""
+        """Parse comma-separated or JSON-array CORS origins, strip trailing slashes, and reject wildcards."""
         if isinstance(value, list):
-            return [str(origin).strip() for origin in value if str(origin).strip()]
-        if isinstance(value, str):
+            raw_items = value
+        elif isinstance(value, str):
             raw = value.strip()
             if not raw:
                 return []
             if raw.startswith("["):
                 parsed = json.loads(raw)
-                return [str(origin).strip() for origin in parsed if str(origin).strip()]
-            return [origin.strip() for origin in raw.split(",") if origin.strip()]
-        return []
+                if not isinstance(parsed, list):
+                    raise ValueError("CORS_ORIGINS JSON value must be a list of origins.")
+                raw_items = parsed
+            else:
+                raw_items = raw.split(",")
+        else:
+            return []
+
+        normalized: list[str] = []
+        for item in raw_items:
+            cleaned = str(item).strip().rstrip("/")
+            if not cleaned:
+                continue
+            if "*" in cleaned:
+                raise ValueError("Wildcard CORS origins are not allowed.")
+            if cleaned not in normalized:
+                normalized.append(cleaned)
+        return normalized
 
     @property
     def resolved_database_url(self) -> str:
