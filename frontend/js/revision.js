@@ -56,6 +56,7 @@ document.addEventListener('DOMContentLoaded', async () => {
   const createDateInput = document.getElementById('rev-create-date-input');
   const addDateBtn = document.getElementById('rev-add-date-btn');
   const dateChipsEl = document.getElementById('rev-date-chips');
+  const createErrorEl = document.getElementById('rev-create-error');
   const createPrioritySelect = document.getElementById('rev-create-priority');
   const createReasonInput = document.getElementById('rev-create-reason');
   const createSubmitBtn = document.getElementById('rev-create-submit-btn');
@@ -80,10 +81,37 @@ document.addEventListener('DOMContentLoaded', async () => {
   let scheduledDatesDraft = [];
   let revisionsUnavailable = false;
   let openRescheduleId = null;
+  let rescheduleErrorMsg = '';
   let openAddDateId = null;
   let cardAddDatesDraft = [];
   let cardAddErrorMsg = '';
   let confirmationNotice = null;
+  const ISO_DATE_RE = /^\d{4}-\d{2}-\d{2}$/;
+
+  function getTodayKey() {
+    return toDateKey(new Date());
+  }
+
+  function isPastDateKey(dateKey) {
+    const clean = String(dateKey || '').trim();
+    if (!ISO_DATE_RE.test(clean)) return false;
+    return clean < getTodayKey();
+  }
+
+  function setCreateError(msg) {
+    if (!createErrorEl) return;
+    const clean = String(msg || '').trim();
+    createErrorEl.textContent = clean;
+    createErrorEl.classList.toggle('hidden', !clean);
+  }
+
+  function syncCreateDatePickerMin() {
+    if (createDateInput) {
+      createDateInput.min = getTodayKey();
+    }
+  }
+
+  syncCreateDatePickerMin();
 
   let authReady = false;
   const authUser = await initShell({
@@ -478,6 +506,7 @@ document.addEventListener('DOMContentLoaded', async () => {
       return;
     }
 
+    const currentTodayKey = getTodayKey();
     selectedDateListEl.innerHTML = `
       <div style="display:grid; gap:12px;">
         ${dayItems.map((rev) => {
@@ -486,7 +515,8 @@ document.addEventListener('DOMContentLoaded', async () => {
           const vis = statusVisual(st);
           const isCompleted = st === 'completed';
           const scoreText = typeof rev.last_score === 'number' ? `${Math.round(rev.last_score)}%` : t('label_not_scored_yet');
-          const dateVal = getRevisionDateKey(rev) || todayKey;
+          const rawDateVal = getRevisionDateKey(rev) || currentTodayKey;
+          const dateVal = rawDateVal < currentTodayKey ? currentTodayKey : rawDateVal;
           const isRescheduling = openRescheduleId === revId;
           const isAddingDates = openAddDateId === revId;
 
@@ -536,14 +566,14 @@ document.addEventListener('DOMContentLoaded', async () => {
               </div>
 
               ${isAddingDates ? `
-                <form class="rev-card-add-form" data-card-add-form="${escapeHtml(revId)}" style="margin-top:12px; padding-top:12px; border-top:1px solid var(--border); display:grid; gap:10px;">
+                <form class="rev-card-add-form" data-card-add-form="${escapeHtml(revId)}" novalidate style="margin-top:12px; padding-top:12px; border-top:1px solid var(--border); display:grid; gap:10px;">
                   <div class="text-xs muted">
                     <strong>${escapeHtml(t('rev_card_add_title'))}</strong>
                     ${escapeHtml(rev.material_title || t('label_study_material'))} • ${escapeHtml(rev.topic_name)}${pagesDisplay ? ` (${escapeHtml(pagesDisplay)})` : ''}
                   </div>
                   <div class="rev-date-picker-row">
                     <label class="sr-only" for="card-add-date-${escapeHtml(revId)}">${escapeHtml(t('rev_sched_dates_lbl'))}</label>
-                    <input id="card-add-date-${escapeHtml(revId)}" type="date" class="input" style="flex:1; min-width:150px; padding:7px 10px;">
+                    <input id="card-add-date-${escapeHtml(revId)}" type="date" min="${escapeHtml(currentTodayKey)}" class="input" style="flex:1; min-width:150px; padding:7px 10px;">
                     <button type="button" class="btn btn-secondary btn-sm" data-card-add-chip="${escapeHtml(revId)}">${escapeHtml(t('rev_sched_add_date'))}</button>
                   </div>
                   ${cardAddDatesDraft.length ? `
@@ -556,7 +586,7 @@ document.addEventListener('DOMContentLoaded', async () => {
                       `).join('')}
                     </div>
                   ` : ''}
-                  ${cardAddErrorMsg ? `<div class="form-error">${escapeHtml(cardAddErrorMsg)}</div>` : ''}
+                  ${cardAddErrorMsg ? `<div class="form-error" role="alert">${escapeHtml(cardAddErrorMsg)}</div>` : ''}
                   <div style="display:flex; gap:8px; flex-wrap:wrap; align-items:center;">
                     <button type="submit" class="btn btn-primary btn-sm">${escapeHtml(t('rev_card_save_dates'))}</button>
                     <button type="button" class="btn btn-secondary btn-sm" data-add-date-toggle="${escapeHtml(revId)}">${escapeHtml(t('btn_cancel'))}</button>
@@ -565,10 +595,11 @@ document.addEventListener('DOMContentLoaded', async () => {
               ` : ''}
 
               ${isRescheduling ? `
-                <form class="rev-reschedule-form" data-reschedule-form="${escapeHtml(revId)}" style="margin-top:12px; padding-top:12px; border-top:1px solid var(--border); display:flex; gap:8px; flex-wrap:wrap; align-items:center;">
+                <form class="rev-reschedule-form" data-reschedule-form="${escapeHtml(revId)}" novalidate style="margin-top:12px; padding-top:12px; border-top:1px solid var(--border); display:flex; gap:8px; flex-wrap:wrap; align-items:center;">
                   <label class="sr-only" for="resched-date-${escapeHtml(revId)}">${escapeHtml(t('rev_new_date_label'))}</label>
-                  <input id="resched-date-${escapeHtml(revId)}" type="date" class="input" value="${escapeHtml(dateVal)}" style="width:auto; min-width:155px; padding:7px 10px;">
+                  <input id="resched-date-${escapeHtml(revId)}" type="date" min="${escapeHtml(currentTodayKey)}" class="input" value="${escapeHtml(dateVal)}" style="width:auto; min-width:155px; padding:7px 10px;">
                   <button type="submit" class="btn btn-orange btn-sm">${escapeHtml(t('btn_save_date'))}</button>
+                  ${rescheduleErrorMsg ? `<div class="form-error" role="alert" style="flex-basis:100%;">${escapeHtml(rescheduleErrorMsg)}</div>` : ''}
                 </form>
               ` : ''}
             </article>
@@ -604,6 +635,7 @@ document.addEventListener('DOMContentLoaded', async () => {
         } else {
           openAddDateId = id;
           openRescheduleId = null;
+          rescheduleErrorMsg = '';
           cardAddDatesDraft = [];
           cardAddErrorMsg = '';
         }
@@ -621,6 +653,12 @@ document.addEventListener('DOMContentLoaded', async () => {
         if (!val) {
           cardAddErrorMsg = t('rev_err_pick_date');
           renderSelectedDatePanel();
+          return;
+        }
+        if (isPastDateKey(val)) {
+          cardAddErrorMsg = t('rev_err_past_date');
+          renderSelectedDatePanel();
+          showToast(cardAddErrorMsg, 'warning');
           return;
         }
         if (cardAddDatesDraft.includes(val)) {
@@ -666,6 +704,7 @@ document.addEventListener('DOMContentLoaded', async () => {
           cardAddDatesDraft = [];
           cardAddErrorMsg = '';
         }
+        rescheduleErrorMsg = '';
         openRescheduleId = openRescheduleId === id ? null : id;
         renderSelectedDatePanel();
       });
@@ -677,9 +716,14 @@ document.addEventListener('DOMContentLoaded', async () => {
         const id = form.getAttribute('data-reschedule-form');
         const dateInput = form.querySelector('input[type="date"]');
         const submitBtn = form.querySelector('button[type="submit"]');
-        if (dateInput && dateInput.value) {
-          handleRescheduleRevision(id, dateInput.value, submitBtn);
+        const val = dateInput ? String(dateInput.value || '').trim() : '';
+        if (!val) {
+          rescheduleErrorMsg = t('rev_err_pick_date');
+          renderSelectedDatePanel();
+          showToast(rescheduleErrorMsg, 'warning');
+          return;
         }
+        handleRescheduleRevision(id, val, submitBtn);
       });
     });
   }
@@ -708,6 +752,14 @@ document.addEventListener('DOMContentLoaded', async () => {
     const target = revisions.find((r) => String(r.id) === String(revisionId));
     if (!target || !newDate) return;
 
+    if (isPastDateKey(newDate)) {
+      rescheduleErrorMsg = t('rev_err_past_date');
+      renderSelectedDatePanel();
+      showToast(rescheduleErrorMsg, 'error');
+      return;
+    }
+
+    rescheduleErrorMsg = '';
     if (submitBtn) {
       submitBtn.disabled = true;
       submitBtn.textContent = '...';
@@ -715,7 +767,10 @@ document.addEventListener('DOMContentLoaded', async () => {
 
     const res = await API.rescheduleRevision(revisionId, newDate, API.getPreferredLanguage());
     if (!res.ok) {
-      showToast(res.networkError ? t('err_service_unavailable') : (res.error || t('err_check_back')), 'error');
+      const errMsg = res.networkError ? t('err_service_unavailable') : (res.error || t('err_check_back'));
+      rescheduleErrorMsg = errMsg;
+      renderSelectedDatePanel();
+      showToast(errMsg, 'error');
       if (submitBtn) {
         submitBtn.disabled = false;
         submitBtn.textContent = t('btn_save_date');
@@ -731,6 +786,7 @@ document.addEventListener('DOMContentLoaded', async () => {
       target.status = 'scheduled';
     }
 
+    rescheduleErrorMsg = '';
     openRescheduleId = null;
     const nextDateKey = getRevisionDateKey(target) || newDate;
     selectedDateKey = nextDateKey;
@@ -773,18 +829,33 @@ document.addEventListener('DOMContentLoaded', async () => {
 
     const datesToSave = [...cardAddDatesDraft];
     const cleanPending = String(pendingDateVal || '').trim();
-    if (cleanPending && !datesToSave.includes(cleanPending)) {
-      if (hasActiveSameTargetOnDate(target, cleanPending)) {
-        cardAddErrorMsg = t('rev_err_date_exists');
+    if (cleanPending) {
+      if (isPastDateKey(cleanPending)) {
+        cardAddErrorMsg = t('rev_err_past_date');
         renderSelectedDatePanel();
+        showToast(cardAddErrorMsg, 'error');
         return;
       }
-      datesToSave.push(cleanPending);
+      if (!datesToSave.includes(cleanPending)) {
+        if (hasActiveSameTargetOnDate(target, cleanPending)) {
+          cardAddErrorMsg = t('rev_err_date_exists');
+          renderSelectedDatePanel();
+          return;
+        }
+        datesToSave.push(cleanPending);
+      }
     }
 
     if (!datesToSave.length) {
       cardAddErrorMsg = t('rev_err_pick_date');
       renderSelectedDatePanel();
+      return;
+    }
+
+    if (datesToSave.some(isPastDateKey)) {
+      cardAddErrorMsg = t('rev_err_past_date');
+      renderSelectedDatePanel();
+      showToast(cardAddErrorMsg, 'error');
       return;
     }
 
@@ -861,13 +932,24 @@ document.addEventListener('DOMContentLoaded', async () => {
   function addDraftDate(dateVal) {
     const clean = String(dateVal || '').trim();
     if (!clean) {
-      showToast(t('rev_err_pick_date'), 'warning');
+      const msg = t('rev_err_pick_date');
+      setCreateError(msg);
+      showToast(msg, 'warning');
+      return;
+    }
+    if (isPastDateKey(clean)) {
+      const msg = t('rev_err_past_date');
+      setCreateError(msg);
+      showToast(msg, 'warning');
       return;
     }
     if (scheduledDatesDraft.includes(clean)) {
-      showToast(t('rev_err_dup_date'), 'warning');
+      const msg = t('rev_err_dup_date');
+      setCreateError(msg);
+      showToast(msg, 'warning');
       return;
     }
+    setCreateError('');
     scheduledDatesDraft.push(clean);
     if (createDateInput) createDateInput.value = '';
     renderDateChips();
@@ -1019,10 +1101,17 @@ document.addEventListener('DOMContentLoaded', async () => {
       return;
     }
     schedulerCard.classList.toggle('hidden', !open);
+    setCreateError('');
     if (open) {
       populateSchedulerMaterials();
-      if (createDateInput && !createDateInput.value && !scheduledDatesDraft.length) {
-        createDateInput.value = selectedDateKey || todayKey;
+      syncCreateDatePickerMin();
+      const minKey = getTodayKey();
+      if (createDateInput) {
+        if (!createDateInput.value && !scheduledDatesDraft.length) {
+          createDateInput.value = selectedDateKey && selectedDateKey >= minKey ? selectedDateKey : minKey;
+        } else if (createDateInput.value && isPastDateKey(createDateInput.value)) {
+          createDateInput.value = minKey;
+        }
       }
       if (createReasonInput) createReasonInput.placeholder = t('rev_sched_note_ph');
       renderDateChips();
@@ -1032,6 +1121,7 @@ document.addEventListener('DOMContentLoaded', async () => {
   function applyStatusFilter(status) {
     activeStatusFilter = activeStatusFilter === status ? 'all' : status;
     openRescheduleId = null;
+    rescheduleErrorMsg = '';
     openAddDateId = null;
     cardAddDatesDraft = [];
     cardAddErrorMsg = '';
@@ -1166,20 +1256,47 @@ document.addEventListener('DOMContentLoaded', async () => {
   if (addDateBtn) {
     addDateBtn.addEventListener('click', () => addDraftDate(createDateInput ? createDateInput.value : ''));
   }
+  if (createDateInput) {
+    createDateInput.addEventListener('input', () => {
+      syncCreateDatePickerMin();
+      if (createDateInput.value && !isPastDateKey(createDateInput.value)) {
+        setCreateError('');
+      }
+    });
+  }
   if (createForm) {
     createForm.addEventListener('submit', async (e) => {
       e.preventDefault();
+      setCreateError('');
       if (!createMatSelect || !createMatSelect.value) {
-        showToast(t('rev_err_no_materials'), 'warning');
+        const msg = t('rev_err_no_materials');
+        setCreateError(msg);
+        showToast(msg, 'warning');
         return;
       }
       const datesToSave = [...scheduledDatesDraft];
       const pendingDate = createDateInput ? String(createDateInput.value || '').trim() : '';
-      if (pendingDate && !datesToSave.includes(pendingDate)) {
-        datesToSave.push(pendingDate);
+      if (pendingDate) {
+        if (isPastDateKey(pendingDate)) {
+          const msg = t('rev_err_past_date');
+          setCreateError(msg);
+          showToast(msg, 'error');
+          return;
+        }
+        if (!datesToSave.includes(pendingDate)) {
+          datesToSave.push(pendingDate);
+        }
       }
       if (!datesToSave.length) {
-        showToast(t('rev_err_pick_date'), 'warning');
+        const msg = t('rev_err_pick_date');
+        setCreateError(msg);
+        showToast(msg, 'warning');
+        return;
+      }
+      if (datesToSave.some(isPastDateKey)) {
+        const msg = t('rev_err_past_date');
+        setCreateError(msg);
+        showToast(msg, 'error');
         return;
       }
 
@@ -1189,18 +1306,24 @@ document.addEventListener('DOMContentLoaded', async () => {
       if (targetScope === 'topic') {
         topicId = createTopicSelect && createTopicSelect.value ? createTopicSelect.value : null;
         if (!topicId) {
-          showToast(t('rev_err_pick_topic'), 'warning');
+          const msg = t('rev_err_pick_topic');
+          setCreateError(msg);
+          showToast(msg, 'warning');
           return;
         }
       } else if (targetScope === 'subtopic') {
         topicId = createTopicSelect && createTopicSelect.value ? createTopicSelect.value : null;
         subtopicId = createSubtopicSelect && createSubtopicSelect.value ? createSubtopicSelect.value : null;
         if (!topicId) {
-          showToast(t('rev_err_pick_topic'), 'warning');
+          const msg = t('rev_err_pick_topic');
+          setCreateError(msg);
+          showToast(msg, 'warning');
           return;
         }
         if (!subtopicId) {
-          showToast(t('rev_err_pick_subtopic'), 'warning');
+          const msg = t('rev_err_pick_subtopic');
+          setCreateError(msg);
+          showToast(msg, 'warning');
           return;
         }
       }
@@ -1226,7 +1349,9 @@ document.addEventListener('DOMContentLoaded', async () => {
       }
 
       if (!res.ok || !res.data) {
-        showToast(res.networkError ? t('err_service_unavailable') : (res.error || t('err_check_back')), 'error');
+        const msg = res.networkError ? t('err_service_unavailable') : (res.error || t('err_check_back'));
+        setCreateError(msg);
+        showToast(msg, 'error');
         return;
       }
 
@@ -1259,6 +1384,7 @@ document.addEventListener('DOMContentLoaded', async () => {
   materialFilter.addEventListener('change', () => {
     activeMaterialId = materialFilter.value;
     openRescheduleId = null;
+    rescheduleErrorMsg = '';
     openAddDateId = null;
     cardAddDatesDraft = [];
     cardAddErrorMsg = '';

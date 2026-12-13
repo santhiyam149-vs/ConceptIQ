@@ -80,7 +80,7 @@
             <button type="button" id="rev-close-scheduler-btn" class="btn btn-secondary btn-sm" aria-label="Close scheduler">✕</button>
           </div>
 
-          <form id="rev-create-form" style="display:grid; gap:12px;">
+          <form id="rev-create-form" novalidate style="display:grid; gap:12px;">
             <div class="rev-form-grid">
               <div>
                 <label class="field-label" for="rev-create-material" data-i18n="rev_sched_mat_lbl">Study Material</label>
@@ -120,6 +120,7 @@
                   <button type="button" id="rev-add-date-btn" class="btn btn-secondary btn-sm" data-i18n="rev_sched_add_date">+ Add Date</button>
                 </div>
                 <div id="rev-date-chips" class="rev-date-chips" aria-live="polite"></div>
+                <div id="rev-create-error" class="form-error hidden" role="alert" style="margin-top:6px;"></div>
               </div>
               <div style="display:grid; gap:10px;">
                 <div>
@@ -236,8 +237,8 @@
 
   <script src="config.js"></script>
   <script src="js/api.js?v=20261213-p11"></script>
-  <script src="js/i18n.js"></script>
+  <script src="js/i18n.js?v=20261213-rev1"></script>
   <script src="js/ui.js"></script>
-  <script src="js/revision.js"></script>
+  <script src="js/revision.js?v=20261213-rev1"></script>
 </body>
 </html>

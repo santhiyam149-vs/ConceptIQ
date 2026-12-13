@@ -148,6 +148,28 @@ def utc_today() -> date:
     return datetime.now(timezone.utc).date()
 
 
+def _ensure_not_past_date(
+    target_date: date,
+    *,
+    today: date,
+    language: str = "en",
+) -> None:
+    """Reject revision scheduling or rescheduling to a calendar date earlier than today."""
+    if target_date < today:
+        lang = "hi" if (language or "en").strip().lower() == "hi" else "en"
+        if lang == "hi":
+            raise RevisionSchedulerError(
+                422,
+                f"बीती हुई तिथि ({target_date.isoformat()}) के लिए दोहराव निर्धारित नहीं किया जा सकता। "
+                f"कृपया आज ({today.isoformat()}) या आने वाली कोई तिथि चुनें।",
+            )
+        raise RevisionSchedulerError(
+            422,
+            f"Past dates cannot be scheduled ({target_date.isoformat()}). "
+            f"Please choose today ({today.isoformat()}) or a future date.",
+        )
+
+
 def compute_effective_status(
     db_status: str | None,
     recommended_date: date,
@@ -698,6 +720,7 @@ def create_manual_revisions(
     clean_dates: list[date] = []
     seen_dates: set[date] = set()
     for d in dates:
+        _ensure_not_past_date(d, today=ref_today, language=language)
         if d in seen_dates:
             raise RevisionSchedulerError(
                 409,
@@ -855,6 +878,7 @@ def reschedule_revision(
 ) -> RevisionRecordView:
     """Reschedule one revision to recommended_date without altering other scheduled dates."""
     ref_today = today or utc_today()
+    _ensure_not_past_date(recommended_date, today=ref_today, language=language)
     revision = _fetch_revision_or_404(db, revision_id, user_id=user_id)
     resolved_scope = (revision.target_scope or "").strip().lower()
     if resolved_scope not in VALID_TARGET_SCOPES:
