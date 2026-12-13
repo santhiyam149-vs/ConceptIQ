@@ -306,16 +306,17 @@ def _score_bm25_candidates(
 def search_material_chunks(
     db: Session,
     *,
+    user_id: str,
     material_id: str,
     query: str,
     topic_id: str | None = None,
     top_k: int = 5,
 ) -> RetrievalResult:
-    """Run BM25 retrieval strictly within one material (and optional topic)."""
+    """Run BM25 retrieval strictly within an authenticated user's material (and optional topic)."""
     material = db.scalar(
         select(StudyMaterial)
         .options(selectinload(StudyMaterial.chunks))
-        .where(StudyMaterial.id == material_id)
+        .where(StudyMaterial.id == material_id, StudyMaterial.user_id == user_id)
     )
     if material is None:
         raise RetrievalError(404, "Study material not found.")
@@ -330,7 +331,7 @@ def search_material_chunks(
         topic = db.scalar(
             select(Topic)
             .options(selectinload(Topic.subtopics))
-            .where(Topic.id == topic_id, Topic.material_id == material_id)
+            .where(Topic.id == topic_id, Topic.material_id == material_id, Topic.user_id == user_id)
         )
         if topic is None:
             raise RetrievalError(

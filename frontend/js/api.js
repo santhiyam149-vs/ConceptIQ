@@ -8,6 +8,8 @@
   const STORAGE_KEY_LANG = 'conceptiq_preferred_language';
   const STORAGE_KEY_MATERIAL = 'conceptiq_selected_material_id';
   const STORAGE_KEY_TOPIC = 'conceptiq_selected_topic_id';
+  const STORAGE_KEY_TOKEN = 'conceptiq_auth_token';
+  const STORAGE_KEY_USER = 'conceptiq_auth_user';
 
   function getApiBaseUrl() {
     if (global.CONCEPTIQ_CONFIG && global.CONCEPTIQ_CONFIG.apiBaseUrl) {
@@ -43,20 +45,115 @@
     return global.localStorage ? (global.localStorage.getItem(STORAGE_KEY_TOPIC) || '') : '';
   }
 
+  function clearWorkspaceStorage() {
+    if (global.localStorage) {
+      global.localStorage.removeItem(STORAGE_KEY_MATERIAL);
+      global.localStorage.removeItem(STORAGE_KEY_TOPIC);
+      global.localStorage.removeItem('conceptiq_last_activity_at');
+    }
+    if (global.sessionStorage) {
+      const keysToDelete = [];
+      for (let i = 0; i < global.sessionStorage.length; i += 1) {
+        const key = global.sessionStorage.key(i);
+        if (key && (key.startsWith('conceptiq_ask_') || key.startsWith('conceptiq_quiz_') || key === 'conceptiq_practice_session')) {
+          keysToDelete.push(key);
+        }
+      }
+      keysToDelete.forEach((key) => global.sessionStorage.removeItem(key));
+    }
+  }
+
+  function getAuthToken() {
+    return global.localStorage ? (global.localStorage.getItem(STORAGE_KEY_TOKEN) || '') : '';
+  }
+
+  function getStoredUser() {
+    if (!global.localStorage) return null;
+    try {
+      const raw = global.localStorage.getItem(STORAGE_KEY_USER);
+      return raw ? JSON.parse(raw) : null;
+    } catch (_) {
+      return null;
+    }
+  }
+
+  function clearAuthSession() {
+    if (global.localStorage) {
+      global.localStorage.removeItem(STORAGE_KEY_TOKEN);
+      global.localStorage.removeItem(STORAGE_KEY_USER);
+    }
+    clearWorkspaceStorage();
+  }
+
+  function setAuthSession(token, user) {
+    if (!global.localStorage) return;
+    const prevUser = getStoredUser();
+    if (prevUser && prevUser.id && user && user.id && String(prevUser.id) !== String(user.id)) {
+      clearWorkspaceStorage();
+    }
+    if (token) {
+      global.localStorage.setItem(STORAGE_KEY_TOKEN, String(token));
+    }
+    if (user && typeof user === 'object') {
+      const safeUser = {
+        id: user.id ? String(user.id) : '',
+        full_name: user.full_name ? String(user.full_name) : '',
+        email: user.email ? String(user.email) : '',
+        created_at: user.created_at || null
+      };
+      global.localStorage.setItem(STORAGE_KEY_USER, JSON.stringify(safeUser));
+    }
+  }
+
   function setSelectedTopicId(id) {
     if (!global.localStorage) return;
     if (id) global.localStorage.setItem(STORAGE_KEY_TOPIC, String(id));
     else global.localStorage.removeItem(STORAGE_KEY_TOPIC);
   }
 
+  function extractErrorMessage(payload) {
+    const fallback = 'Something went wrong. Please try again.';
+    if (!payload) return fallback;
+    if (typeof payload === 'string') return payload.trim() || fallback;
+
+    const raw = payload.detail !== undefined ? payload.detail : (payload.message !== undefined ? payload.message : payload.error);
+    if (!raw) return fallback;
+    if (typeof raw === 'string') return raw.replace(/^Value error,\s*/i, '').trim() || fallback;
+
+    if (Array.isArray(raw)) {
+      const parts = raw
+        .map((item) => {
+          if (typeof item === 'string') return item.trim();
+          if (item && typeof item === 'object') {
+            const txt = item.msg || item.message || item.detail;
+            if (typeof txt === 'string') return txt.replace(/^Value error,\s*/i, '').trim();
+          }
+          return '';
+        })
+        .filter(Boolean);
+      if (parts.length) return parts.join('; ');
+      return fallback;
+    }
+
+    if (typeof raw === 'object') {
+      const nested = raw.msg || raw.message || raw.detail;
+      if (typeof nested === 'string') return nested.replace(/^Value error,\s*/i, '').trim() || fallback;
+      return fallback;
+    }
+
+    return String(raw);
+  }
+
   async function request(path, options = {}) {
     const base = getApiBaseUrl();
     const url = `${base}${path.startsWith('/') ? path : `/${path}`}`;
     const isFormData = typeof FormData !== 'undefined' && options.body instanceof FormData;
+    const token = options.skipAuth ? '' : getAuthToken();
 
     const headers = Object.assign(
       {},
       isFormData ? {} : { 'Content-Type': 'application/json' },
+      token ? { Authorization: `Bearer ${token}` } : {},
       options.headers || {}
     );
 
@@ -84,12 +181,18 @@
       }
 
       if (!response.ok) {
+        if (response.status === 401 && !options.skipAuthRedirect) {
+          clearAuthSession();
+          if (typeof global.dispatchEvent === 'function' && typeof CustomEvent === 'function') {
+            global.dispatchEvent(new CustomEvent('conceptiq:auth-expired'));
+          }
+        }
         return {
           ok: false,
           networkError: false,
           status: response.status,
           data: null,
-          error: (payload && (payload.detail || payload.message)) || 'Something went wrong. Please try again.'
+          error: extractErrorMessage(payload)
         };
       }
 
@@ -121,6 +224,50 @@
     setSelectedMaterialId,
     getSelectedTopicId,
     setSelectedTopicId,
+    getAuthToken,
+    getStoredUser,
+    setAuthSession,
+    clearAuthSession,
+    clearWorkspaceStorage,
+
+    // Authentication
+    authRegister({ full_name, email, password, confirm_password }) {
+      return request('/auth/register', {
+        method: 'POST',
+        body: JSON.stringify({ full_name, email, password, confirm_password }),
+        skipAuth: true,
+        skipAuthRedirect: true
+      });
+    },
+
+    authLogin({ email, password }) {
+      return request('/auth/login', {
+        method: 'POST',
+        body: JSON.stringify({ email, password }),
+        skipAuth: true,
+        skipAuthRedirect: true
+      });
+    },
+
+    authMe() {
+      return request('/auth/me', {
+        skipAuthRedirect: true
+      });
+    },
+
+    async authLogout() {
+      const token = getAuthToken();
+      try {
+        if (token) {
+          await request('/auth/logout', {
+            method: 'POST',
+            skipAuthRedirect: true
+          });
+        }
+      } finally {
+        clearAuthSession();
+      }
+    },
 
     // Materials
     listMaterials(params = {}) {

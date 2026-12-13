@@ -6,6 +6,14 @@ from app.schemas.ask import (
     AskRequest,
     AskResponse,
 )
+from app.schemas.auth import (
+    AuthTokenResponse,
+    LoginRequest,
+    LogoutResponse,
+    RegisterRequest,
+    RegisterResponse,
+    UserResponse,
+)
 from app.schemas.dashboard import (
     DashboardResponse,
     DashboardRevisionReminder,
@@ -54,6 +62,7 @@ __all__ = [
     "AskHistoryTurn",
     "AskRequest",
     "AskResponse",
+    "AuthTokenResponse",
     "DashboardResponse",
     "DashboardRevisionReminder",
     "DashboardTopicItem",
@@ -61,6 +70,8 @@ __all__ = [
     "HistoryAskMessageTurn",
     "HistoryItemResponse",
     "HistoryListResponse",
+    "LoginRequest",
+    "LogoutResponse",
     "MaterialChunkResponse",
     "MaterialDeleteResponse",
     "MaterialDetailResponse",
@@ -70,6 +81,8 @@ __all__ = [
     "PracticeEvaluateResponse",
     "PracticeQuestionRequest",
     "PracticeQuestionResponse",
+    "RegisterRequest",
+    "RegisterResponse",
     "RetrievalSearchRequest",
     "RetrievalSearchResponse",
     "RetrievedPassageResponse",
@@ -82,4 +95,5 @@ __all__ = [
     "TopicExtractResponse",
     "TopicListResponse",
     "TopicResponse",
+    "UserResponse",
 ]

@@ -131,6 +131,7 @@ def _format_history_context(
 def ask_from_notes(
     db: Session,
     *,
+    user_id: str,
     material_id: str,
     topic_id: str | None = None,
     conversation_id: str | None = None,
@@ -138,15 +139,24 @@ def ask_from_notes(
     language: str = "en",
     client_history: list[tuple[str, str]] | None = None,
 ) -> AskNotesResult:
-    """Answer a learner question strictly from retrieved material chunks and persist conversation turns."""
-    material = db.get(StudyMaterial, material_id)
+    """Answer a learner question strictly from owned retrieved chunks and persist turns."""
+    material = db.scalar(
+        select(StudyMaterial).where(
+            StudyMaterial.id == material_id,
+            StudyMaterial.user_id == user_id,
+        )
+    )
     if material is None:
         raise AskNotesError(404, "Study material not found.")
 
     selected_topic: Topic | None = None
     if topic_id:
         selected_topic = db.scalar(
-            select(Topic).where(Topic.id == topic_id, Topic.material_id == material_id)
+            select(Topic).where(
+                Topic.id == topic_id,
+                Topic.material_id == material_id,
+                Topic.user_id == user_id,
+            )
         )
         if selected_topic is None:
             raise AskNotesError(
@@ -159,10 +169,13 @@ def ask_from_notes(
     if conversation_id:
         existing_conv = db.scalar(
             select(AskConversation)
-            .options(selectinload(AskConversation.messages))
-            .where(AskConversation.id == conversation_id)
+            .options(
+                selectinload(AskConversation.messages),
+                selectinload(AskConversation.material),
+            )
+            .where(AskConversation.id == conversation_id, AskConversation.user_id == user_id)
         )
-        if existing_conv is None:
+        if existing_conv is None or existing_conv.material is None or existing_conv.material.user_id != user_id:
             raise AskNotesError(404, "Conversation not found.")
         if existing_conv.material_id != material_id:
             raise AskNotesError(
@@ -172,6 +185,7 @@ def ask_from_notes(
         conversation = existing_conv
     else:
         conversation = AskConversation(
+            user_id=user_id,
             material_id=material_id,
             topic_id=selected_topic.id if selected_topic is not None else None,
             title=question.strip()[:120],
@@ -181,6 +195,7 @@ def ask_from_notes(
 
     retrieval = search_material_chunks(
         db,
+        user_id=user_id,
         material_id=material_id,
         topic_id=topic_id,
         query=question,

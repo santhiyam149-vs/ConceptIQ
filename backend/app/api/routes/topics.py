@@ -4,8 +4,10 @@ from fastapi import APIRouter, Depends, HTTPException, Query, status
 from sqlalchemy import or_, select
 from sqlalchemy.orm import Session, selectinload
 
+from app.api.deps import get_current_user
 from app.core.database import get_db
 from app.models.topic import Topic
+from app.models.user import User
 from app.schemas.topic import (
     TopicExtractRequest,
     TopicExtractResponse,
@@ -47,12 +49,14 @@ def _normalize_language_param(language: str | None) -> str:
 )
 def extract_topics(
     payload: TopicExtractRequest,
+    current_user: User = Depends(get_current_user),
     db: Session = Depends(get_db),
 ) -> TopicExtractResponse:
-    """Run Gemini topic extraction on a material stored in SQLite (with duplicate protection)."""
+    """Run Gemini topic extraction on an owned material stored in SQLite."""
     try:
         result = extract_topics_for_material(
             db,
+            user_id=current_user.id,
             material_id=payload.material_id,
             language=payload.language,
             force=payload.force,
@@ -83,14 +87,19 @@ def list_topics(
         description="Filter by mastery status: mastered, developing, needs_practice, not_tested",
     ),
     language: str | None = Query(default=None, description="Preferred explanation language ('en' or 'hi')"),
+    current_user: User = Depends(get_current_user),
     db: Session = Depends(get_db),
 ) -> TopicListResponse:
-    """Return persisted topics formatted for the Concept Map and Dashboard frontend."""
+    """Return persisted topics owned by the authenticated user."""
     resolved_lang = _normalize_language_param(language)
 
-    stmt = select(Topic).options(
-        selectinload(Topic.subtopics),
-        selectinload(Topic.material),
+    stmt = (
+        select(Topic)
+        .options(
+            selectinload(Topic.subtopics),
+            selectinload(Topic.material),
+        )
+        .where(Topic.user_id == current_user.id)
     )
 
     if material_id and material_id.strip():
@@ -121,7 +130,7 @@ def list_topics(
 
     stmt = stmt.order_by(Topic.order_index.asc(), Topic.created_at.asc())
     topics = list(db.scalars(stmt).all())
-    stats_map = get_topic_attempt_stats(db, [topic.id for topic in topics])
+    stats_map = get_topic_attempt_stats(db, [topic.id for topic in topics], user_id=current_user.id)
     items = [
         TopicResponse.from_orm_topic(
             topic,
@@ -141,15 +150,16 @@ def list_topics(
 def get_topic_detail(
     topic_id: str,
     language: str | None = Query(default=None, description="Preferred explanation language ('en' or 'hi')"),
+    current_user: User = Depends(get_current_user),
     db: Session = Depends(get_db),
 ) -> TopicResponse:
-    """Return a single topic with subtopics, key points, and language-selected explanation."""
+    """Return a single owned topic with subtopics, key points, and language-selected explanation."""
     resolved_lang = _normalize_language_param(language)
 
     stmt = (
         select(Topic)
         .options(selectinload(Topic.subtopics), selectinload(Topic.material))
-        .where(Topic.id == topic_id)
+        .where(Topic.id == topic_id, Topic.user_id == current_user.id)
     )
     topic = db.scalar(stmt)
     if topic is None:
@@ -158,7 +168,7 @@ def get_topic_detail(
             detail="Topic not found.",
         )
 
-    stats_map = get_topic_attempt_stats(db, [topic.id])
+    stats_map = get_topic_attempt_stats(db, [topic.id], user_id=current_user.id)
     return TopicResponse.from_orm_topic(
         topic,
         language=resolved_lang,

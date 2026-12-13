@@ -174,9 +174,186 @@
     });
   }
 
-  function initShell(options = {}) {
+  const PROTECTED_PAGES = new Set([
+    'dashboard.html',
+    'upload.html',
+    'topics.html',
+    'quiz.html',
+    'revision.html',
+    'ask.html',
+    'history.html'
+  ]);
+
+  function getCurrentPageName() {
+    const raw = (window.location.pathname || '').split('/').pop() || 'index.html';
+    return raw.toLowerCase() || 'index.html';
+  }
+
+  function isProtectedPage() {
+    return PROTECTED_PAGES.has(getCurrentPageName());
+  }
+
+  function buildLoginRedirectUrl(reason = '') {
+    const page = getCurrentPageName();
+    const qs = new URLSearchParams();
+    if (PROTECTED_PAGES.has(page)) {
+      const target = `${page}${window.location.search || ''}`;
+      qs.set('next', target);
+    }
+    if (reason) qs.set('reason', reason);
+    const suffix = qs.toString() ? `?${qs.toString()}` : '';
+    return `login.html${suffix}`;
+  }
+
+  function getUserInitials(fullName) {
+    const parts = String(fullName || '').trim().split(/\s+/).filter(Boolean);
+    if (!parts.length) return 'U';
+    if (parts.length === 1) return parts[0].slice(0, 2).toUpperCase();
+    return `${parts[0][0]}${parts[parts.length - 1][0]}`.toUpperCase();
+  }
+
+  function renderUserMenu(user) {
+    const actionsEl = document.querySelector('.topbar-actions') || document.getElementById('landing-nav-actions');
+    if (!actionsEl || !user) return;
+
+    const prevWrap = actionsEl.querySelector('.user-menu-wrap');
+    if (prevWrap) prevWrap.remove();
+
+    const wrap = document.createElement('div');
+    wrap.className = 'user-menu-wrap';
+
+    const trigger = document.createElement('button');
+    trigger.type = 'button';
+    trigger.className = 'user-menu-trigger';
+    trigger.setAttribute('aria-haspopup', 'menu');
+    trigger.setAttribute('aria-expanded', 'false');
+    trigger.setAttribute('aria-label', t('auth_menu_aria'));
+
+    const avatar = document.createElement('span');
+    avatar.className = 'user-avatar-badge';
+    avatar.setAttribute('aria-hidden', 'true');
+    avatar.textContent = getUserInitials(user.full_name);
+
+    const nameSpan = document.createElement('span');
+    nameSpan.className = 'user-trigger-name';
+    nameSpan.textContent = user.full_name || 'Learner';
+
+    const caret = document.createElement('span');
+    caret.setAttribute('aria-hidden', 'true');
+    caret.textContent = '▾';
+    caret.style.fontSize = '11px';
+
+    trigger.appendChild(avatar);
+    trigger.appendChild(nameSpan);
+    trigger.appendChild(caret);
+
+    const dropdown = document.createElement('div');
+    dropdown.className = 'user-dropdown hidden';
+    dropdown.setAttribute('role', 'menu');
+
+    const infoBox = document.createElement('div');
+    infoBox.className = 'user-dropdown-info';
+
+    const fullNameEl = document.createElement('div');
+    fullNameEl.className = 'user-dropdown-name';
+    fullNameEl.textContent = user.full_name || '';
+
+    const emailEl = document.createElement('div');
+    emailEl.className = 'user-dropdown-email';
+    emailEl.textContent = user.email || '';
+
+    infoBox.appendChild(fullNameEl);
+    infoBox.appendChild(emailEl);
+
+    const logoutBtn = document.createElement('button');
+    logoutBtn.type = 'button';
+    logoutBtn.className = 'btn btn-sm user-dropdown-logout';
+    logoutBtn.setAttribute('role', 'menuitem');
+    logoutBtn.textContent = `↪ ${t('auth_logout_btn')}`;
+
+    logoutBtn.addEventListener('click', async () => {
+      logoutBtn.disabled = true;
+      if (global.ConceptIQAPI && typeof global.ConceptIQAPI.authLogout === 'function') {
+        await global.ConceptIQAPI.authLogout();
+      }
+      window.location.replace('index.html');
+    });
+
+    dropdown.appendChild(infoBox);
+    dropdown.appendChild(logoutBtn);
+    wrap.appendChild(trigger);
+    wrap.appendChild(dropdown);
+    actionsEl.appendChild(wrap);
+
+    function closeDropdown() {
+      dropdown.classList.add('hidden');
+      trigger.setAttribute('aria-expanded', 'false');
+    }
+
+    trigger.addEventListener('click', (e) => {
+      e.stopPropagation();
+      const willOpen = dropdown.classList.contains('hidden');
+      dropdown.classList.toggle('hidden', !willOpen);
+      trigger.setAttribute('aria-expanded', String(willOpen));
+    });
+
+    document.addEventListener('click', (e) => {
+      if (!wrap.contains(e.target)) closeDropdown();
+    });
+
+    document.addEventListener('keydown', (e) => {
+      if (e.key === 'Escape') closeDropdown();
+    });
+  }
+
+  async function initShell(options = {}) {
+    const API = global.ConceptIQAPI;
+    const requireAuth = options.requireAuth !== undefined ? Boolean(options.requireAuth) : isProtectedPage();
+    let activeUser = null;
+
+    if (requireAuth) {
+      document.body.classList.add('auth-checking');
+      const token = API ? API.getAuthToken() : '';
+      if (!token) {
+        if (API) API.clearAuthSession();
+        window.location.replace(buildLoginRedirectUrl());
+        return null;
+      }
+
+      const meRes = await API.authMe();
+      if (!meRes.ok || !meRes.data) {
+        if (meRes.networkError) {
+          document.body.classList.remove('auth-checking');
+          const mainEl = document.querySelector('.page-content');
+          if (mainEl) renderErrorState(mainEl, meRes.error);
+          initSidebarDrawer();
+          initLanguageSync(options.onLanguageChange);
+          return null;
+        }
+        API.clearAuthSession();
+        window.location.replace(buildLoginRedirectUrl('expired'));
+        return null;
+      }
+
+      activeUser = meRes.data;
+      API.setAuthSession(token, activeUser);
+      document.body.classList.remove('auth-checking');
+      renderUserMenu(activeUser);
+
+      global.addEventListener('conceptiq:auth-expired', () => {
+        window.location.replace(buildLoginRedirectUrl('expired'));
+      });
+    }
+
     initSidebarDrawer();
-    initLanguageSync(options.onLanguageChange);
+    initLanguageSync((nextLang) => {
+      if (activeUser) renderUserMenu(activeUser);
+      if (typeof options.onLanguageChange === 'function') {
+        options.onLanguageChange(nextLang);
+      }
+    });
+
+    return activeUser || { guest: true };
   }
 
   global.ConceptIQUI = {
@@ -186,6 +363,7 @@
     showToast,
     confirmDialog,
     renderErrorState,
+    renderUserMenu,
     initShell
   };
 })(window);

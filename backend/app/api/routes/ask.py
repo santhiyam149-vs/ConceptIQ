@@ -3,8 +3,10 @@
 from fastapi import APIRouter, Depends, HTTPException, status
 from sqlalchemy.orm import Session
 
+from app.api.deps import get_current_user
 from app.core.database import get_db
 from app.models.base import ensure_utc
+from app.models.user import User
 from app.schemas.ask import AskCitationResponse, AskRequest, AskResponse
 from app.services.ask_notes import AskNotesError, ask_from_notes
 from app.services.gemini_client import GeminiServiceError
@@ -21,13 +23,15 @@ router = APIRouter(prefix="/ask", tags=["Ask"])
 )
 def ask_notes_endpoint(
     payload: AskRequest,
+    current_user: User = Depends(get_current_user),
     db: Session = Depends(get_db),
 ) -> AskResponse:
-    """Retrieve grounded passages, answer in requested EN/HI language, and persist turns."""
+    """Retrieve grounded passages for the authenticated user, answer in EN/HI, and persist turns."""
     history_pairs = [(t.question, t.answer) for t in payload.conversation_history]
     try:
         result = ask_from_notes(
             db,
+            user_id=current_user.id,
             material_id=payload.material_id,
             topic_id=payload.topic_id,
             conversation_id=payload.conversation_id,

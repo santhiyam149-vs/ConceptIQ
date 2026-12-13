@@ -72,9 +72,10 @@ def get_db() -> Generator[Session, None, None]:
         db.close()
 
 
-def _ensure_sqlite_provenance_columns() -> None:
+def _ensure_sqlite_provenance_columns(target_engine: Engine | None = None) -> None:
     """Safely add provenance columns to existing SQLite databases without losing data."""
-    if not settings.resolved_database_url.startswith("sqlite"):
+    active_engine = target_engine or engine
+    if not str(active_engine.url).startswith("sqlite"):
         return
 
     migrations = (
@@ -100,7 +101,7 @@ def _ensure_sqlite_provenance_columns() -> None:
         ("practice_attempts", "evidence_chunk_ids", "JSON"),
     )
 
-    with engine.begin() as connection:
+    with active_engine.begin() as connection:
         for table_name, col_name, col_type in migrations:
             existing_cols = {
                 row[1]
@@ -112,12 +113,99 @@ def _ensure_sqlite_provenance_columns() -> None:
                 )
 
 
-def init_db() -> None:
-    """Import all ORM models and create missing database tables."""
+def _ensure_sqlite_auth_ownership_migration(target_engine: Engine | None = None) -> None:
+    """Safely introduce user_id ownership on SQLite without dropping populated tables."""
+    active_engine = target_engine or engine
+    if not str(active_engine.url).startswith("sqlite"):
+        return
+
+    ownership_tables = (
+        "study_materials",
+        "topics",
+        "practice_questions",
+        "practice_attempts",
+        "revisions",
+        "ask_conversations",
+    )
+    # Child tables deleted before parent tables to respect foreign keys cleanly.
+    topological_tables = (
+        "ask_messages",
+        "ask_conversations",
+        "revisions",
+        "practice_attempts",
+        "practice_questions",
+        "subtopics",
+        "topics",
+        "material_chunks",
+        "study_materials",
+    )
+
+    with active_engine.connect() as connection:
+        existing_tables = {
+            row[0]
+            for row in connection.execute(
+                text("SELECT name FROM sqlite_master WHERE type='table'")
+            ).fetchall()
+        }
+        tables_needing_user_id: list[str] = []
+        for table_name in ownership_tables:
+            if table_name not in existing_tables:
+                continue
+            cols = {
+                row[1]
+                for row in connection.execute(text(f"PRAGMA table_info({table_name})")).fetchall()
+            }
+            if "user_id" not in cols:
+                tables_needing_user_id.append(table_name)
+
+        total_existing_rows = 0
+        if tables_needing_user_id:
+            for table_name in topological_tables:
+                if table_name in existing_tables:
+                    total_existing_rows += int(
+                        connection.execute(text(f"SELECT COUNT(*) FROM {table_name}")).scalar() or 0
+                    )
+
+    if tables_needing_user_id:
+        if total_existing_rows == 0:
+            # Database has zero records: rebuild empty tables so NOT NULL + CASCADE DDL matches fresh DBs.
+            with active_engine.begin() as connection:
+                for table_name in topological_tables:
+                    if table_name in existing_tables:
+                        connection.execute(text(f"DROP TABLE {table_name}"))
+            Base.metadata.create_all(bind=active_engine)
+        else:
+            # Populated legacy DB: preserve all records without dropping tables or assigning arbitrary owners.
+            with active_engine.begin() as connection:
+                for table_name in tables_needing_user_id:
+                    connection.execute(
+                        text(
+                            f"ALTER TABLE {table_name} "
+                            "ADD COLUMN user_id VARCHAR(36) REFERENCES users(id) ON DELETE CASCADE"
+                        )
+                    )
+                    connection.execute(
+                        text(f"CREATE INDEX IF NOT EXISTS ix_{table_name}_user_id ON {table_name}(user_id)")
+                    )
+
+    with active_engine.connect() as connection:
+        fk_violations = connection.execute(text("PRAGMA foreign_key_check")).fetchall()
+        if fk_violations:
+            raise RuntimeError(f"SQLite foreign key integrity check failed: {fk_violations}")
+        integrity_row = connection.execute(text("PRAGMA integrity_check")).fetchone()
+        if not integrity_row or str(integrity_row[0]).lower() != "ok":
+            raise RuntimeError(f"SQLite integrity check failed: {integrity_row}")
+
+
+
+def init_db(target_engine: Engine | None = None) -> None:
+    """Import all ORM models, create missing tables, and run controlled SQLite migrations."""
     import app.models  # noqa: F401
 
-    Base.metadata.create_all(bind=engine)
-    _ensure_sqlite_provenance_columns()
+    active_engine = target_engine or engine
+    Base.metadata.create_all(bind=active_engine)
+    _ensure_sqlite_auth_ownership_migration(active_engine)
+    _ensure_sqlite_provenance_columns(active_engine)
 
 
 def check_db_connection(db: Session | None = None) -> bool:

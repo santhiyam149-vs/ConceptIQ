@@ -11,6 +11,7 @@ from app.models.base import CreatedAtMixin, TimestampMixin, UUIDPrimaryKeyMixin
 if TYPE_CHECKING:
     from app.models.material import MaterialChunk, StudyMaterial
     from app.models.topic import Topic
+    from app.models.user import User
 
 
 class AskConversation(UUIDPrimaryKeyMixin, TimestampMixin, Base):
@@ -18,6 +19,12 @@ class AskConversation(UUIDPrimaryKeyMixin, TimestampMixin, Base):
 
     __tablename__ = "ask_conversations"
 
+    user_id: Mapped[str] = mapped_column(
+        String(36),
+        ForeignKey("users.id", ondelete="CASCADE"),
+        nullable=False,
+        index=True,
+    )
     material_id: Mapped[str] = mapped_column(
         String(36),
         ForeignKey("study_materials.id", ondelete="CASCADE"),
@@ -33,6 +40,10 @@ class AskConversation(UUIDPrimaryKeyMixin, TimestampMixin, Base):
     title: Mapped[str | None] = mapped_column(String(255), nullable=True)
     language: Mapped[str] = mapped_column(String(10), nullable=False, default="en")
 
+    user: Mapped["User"] = relationship(
+        "User",
+        back_populates="ask_conversations",
+    )
     material: Mapped["StudyMaterial"] = relationship(
         "StudyMaterial",
         back_populates="ask_conversations",

@@ -6,10 +6,12 @@ from fastapi import APIRouter, Depends, File, Form, HTTPException, Query, Upload
 from sqlalchemy import select
 from sqlalchemy.orm import Session, selectinload
 
+from app.api.deps import get_current_user
 from app.core.config import settings
 from app.core.database import get_db
 from app.models.base import generate_uuid
 from app.models.material import MaterialChunk, StudyMaterial
+from app.models.user import User
 from app.schemas.material import (
     MaterialDeleteResponse,
     MaterialDetailResponse,
@@ -88,6 +90,7 @@ async def upload_pdf_material(
     file: UploadFile = File(...),
     title: str = Form(...),
     language: str = Form("en"),
+    current_user: User = Depends(get_current_user),
     db: Session = Depends(get_db),
 ) -> MaterialDetailResponse:
     """Validate an uploaded PDF, extract page-numbered text via PyMuPDF, and persist it."""
@@ -118,6 +121,7 @@ async def upload_pdf_material(
 
         material = StudyMaterial(
             id=material_id,
+            user_id=current_user.id,
             title=clean_title,
             source_type="pdf",
             language=clean_language,
@@ -162,6 +166,7 @@ async def upload_pdf_material(
 )
 def create_text_material(
     payload: TextMaterialCreate,
+    current_user: User = Depends(get_current_user),
     db: Session = Depends(get_db),
 ) -> MaterialDetailResponse:
     """Validate pasted study notes, chunk content, and persist them in SQLite."""
@@ -178,6 +183,7 @@ def create_text_material(
 
     material = StudyMaterial(
         id=generate_uuid(),
+        user_id=current_user.id,
         title=payload.title,
         source_type="text",
         language=payload.language,
@@ -215,10 +221,11 @@ def list_materials(
     search: str | None = Query(default=None, description="Case-insensitive title search"),
     language: str | None = Query(default=None, description="Filter by language ('en' or 'hi')"),
     source_type: str | None = Query(default=None, description="Filter by source_type ('pdf' or 'text')"),
+    current_user: User = Depends(get_current_user),
     db: Session = Depends(get_db),
 ) -> MaterialListResponse:
-    """Return stored study materials filtered by optional query parameters."""
-    stmt = select(StudyMaterial)
+    """Return stored study materials owned by the authenticated user."""
+    stmt = select(StudyMaterial).where(StudyMaterial.user_id == current_user.id)
 
     if search and search.strip():
         escaped = _escape_like(search.strip())
@@ -255,13 +262,17 @@ def list_materials(
 )
 def get_material_detail(
     material_id: str,
+    current_user: User = Depends(get_current_user),
     db: Session = Depends(get_db),
 ) -> MaterialDetailResponse:
-    """Return a single study material and its extracted chunks."""
+    """Return a single owned study material and its extracted chunks."""
     stmt = (
         select(StudyMaterial)
         .options(selectinload(StudyMaterial.chunks))
-        .where(StudyMaterial.id == material_id)
+        .where(
+            StudyMaterial.id == material_id,
+            StudyMaterial.user_id == current_user.id,
+        )
     )
     material = db.scalar(stmt)
     if material is None:
@@ -279,10 +290,16 @@ def get_material_detail(
 )
 def delete_material(
     material_id: str,
+    current_user: User = Depends(get_current_user),
     db: Session = Depends(get_db),
 ) -> MaterialDeleteResponse:
-    """Delete a study material, cascading to child DB records and removing stored uploads."""
-    material = db.get(StudyMaterial, material_id)
+    """Delete an owned study material, cascading to child DB records and removing stored uploads."""
+    material = db.scalar(
+        select(StudyMaterial).where(
+            StudyMaterial.id == material_id,
+            StudyMaterial.user_id == current_user.id,
+        )
+    )
     if material is None:
         raise HTTPException(
             status_code=status.HTTP_404_NOT_FOUND,

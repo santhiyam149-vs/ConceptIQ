@@ -18,9 +18,13 @@
         </span>
         <span class="brand-name">ConceptIQ</span>
       </a>
-      <div class="lang-pill" role="group" data-i18n-aria="aria_lang_selector" aria-label="Language selector">
-        <button type="button" class="lang-btn" data-lang-choice="en">EN</button>
-        <button type="button" class="lang-btn" data-lang-choice="hi">HI</button>
+      <div id="landing-nav-actions" class="topbar-actions">
+        <div class="lang-pill" role="group" data-i18n-aria="aria_lang_selector" aria-label="Language selector">
+          <button type="button" class="lang-btn" data-lang-choice="en">EN</button>
+          <button type="button" class="lang-btn" data-lang-choice="hi">HI</button>
+        </div>
+        <a id="landing-login-btn" href="login.html" class="btn btn-secondary btn-sm" data-i18n="auth_link_login">Log In</a>
+        <a id="landing-register-btn" href="register.html" class="btn btn-primary btn-sm" data-i18n="auth_link_register">Create Account</a>
       </div>
     </div>
   </header>
@@ -37,7 +41,8 @@
           Turn your notes into concepts, practice and progress.
         </p>
         <div class="landing-cta-row">
-          <a href="upload.html" class="btn btn-primary btn-lg" data-i18n="idx_get_started">🚀 Get Started</a>
+          <a id="landing-primary-cta" href="register.html" class="btn btn-primary btn-lg" data-i18n="idx_get_started">🚀 Get Started</a>
+          <a id="landing-secondary-cta" href="login.html" class="btn btn-secondary btn-lg" data-i18n="auth_link_login">Log In</a>
         </div>
       </div>
 
@@ -252,9 +257,40 @@
   <script src="js/i18n.js"></script>
   <script src="js/ui.js"></script>
   <script>
-    document.addEventListener('DOMContentLoaded', () => {
-      if (window.ConceptIQUI && typeof window.ConceptIQUI.initShell === 'function') {
-        window.ConceptIQUI.initShell();
+    document.addEventListener('DOMContentLoaded', async () => {
+      const UI = window.ConceptIQUI;
+      const API = window.ConceptIQAPI;
+      if (!UI || !API) return;
+
+      let currentUser = null;
+      await UI.initShell({
+        requireAuth: false,
+        onLanguageChange: () => {
+          if (currentUser) UI.renderUserMenu(currentUser);
+        }
+      });
+
+      if (API.getAuthToken()) {
+        const meRes = await API.authMe();
+        if (meRes.ok && meRes.data) {
+          currentUser = meRes.data;
+          API.setAuthSession(API.getAuthToken(), currentUser);
+          const loginBtn = document.getElementById('landing-login-btn');
+          const regBtn = document.getElementById('landing-register-btn');
+          const secCta = document.getElementById('landing-secondary-cta');
+          const primCta = document.getElementById('landing-primary-cta');
+          if (loginBtn) loginBtn.classList.add('hidden');
+          if (regBtn) {
+            regBtn.href = 'dashboard.html';
+            regBtn.setAttribute('data-i18n', 'auth_open_workspace');
+            regBtn.textContent = UI.t('auth_open_workspace');
+          }
+          if (primCta) primCta.href = 'dashboard.html';
+          if (secCta) secCta.classList.add('hidden');
+          UI.renderUserMenu(currentUser);
+        } else if (!meRes.networkError) {
+          API.clearAuthSession();
+        }
       }
     });
   </script>

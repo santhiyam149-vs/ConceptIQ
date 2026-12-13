@@ -121,6 +121,7 @@ def _step_difficulty(current: str, delta: int) -> str:
 def resolve_adaptive_difficulty(
     db: Session,
     *,
+    user_id: str,
     material_id: str,
     topic_id: str | None,
     requested_difficulty: str,
@@ -141,6 +142,7 @@ def resolve_adaptive_difficulty(
                 select(PracticeAttempt)
                 .options(joinedload(PracticeAttempt.question))
                 .where(
+                    PracticeAttempt.user_id == user_id,
                     PracticeAttempt.material_id == material_id,
                     PracticeAttempt.topic_id == topic_id,
                     evaluated_filter,
@@ -156,6 +158,7 @@ def resolve_adaptive_difficulty(
                 select(PracticeAttempt)
                 .options(joinedload(PracticeAttempt.question))
                 .where(
+                    PracticeAttempt.user_id == user_id,
                     PracticeAttempt.material_id == material_id,
                     evaluated_filter,
                 )
@@ -192,15 +195,16 @@ def resolve_adaptive_difficulty(
 def _select_topic_for_all_topics_mode(
     db: Session,
     *,
+    user_id: str,
     material_id: str,
     all_chunks: list[MaterialChunk],
 ) -> tuple[Topic | None, list[MaterialChunk]]:
-    """Select the least-practiced topic in the material when topic_id is omitted."""
+    """Select the least-practiced topic in the owned material when topic_id is omitted."""
     topics = list(
         db.scalars(
             select(Topic)
             .options(selectinload(Topic.subtopics))
-            .where(Topic.material_id == material_id)
+            .where(Topic.material_id == material_id, Topic.user_id == user_id)
             .order_by(Topic.order_index.asc(), Topic.created_at.asc())
         ).all()
     )
@@ -210,6 +214,7 @@ def _select_topic_for_all_topics_mode(
     counts_rows = db.execute(
         select(PracticeQuestion.topic_id, func.count(PracticeQuestion.id))
         .where(
+            PracticeQuestion.user_id == user_id,
             PracticeQuestion.material_id == material_id,
             PracticeQuestion.topic_id.is_not(None),
         )
@@ -251,17 +256,18 @@ def _build_question_context(
 def generate_practice_question(
     db: Session,
     *,
+    user_id: str,
     material_id: str,
     topic_id: str | None = None,
     difficulty: str = "adaptive",
     question_type: str = "concept_explanation",
     language: str = "en",
 ) -> QuestionGenerationResult:
-    """Generate, evidence-verify, and persist one grounded PracticeQuestion."""
+    """Generate, evidence-verify, and persist one grounded PracticeQuestion owned by user_id."""
     material = db.scalar(
         select(StudyMaterial)
         .options(selectinload(StudyMaterial.chunks))
-        .where(StudyMaterial.id == material_id)
+        .where(StudyMaterial.id == material_id, StudyMaterial.user_id == user_id)
     )
     if material is None:
         raise QuestionGenerationError(404, "Study material not found.")
@@ -279,7 +285,11 @@ def generate_practice_question(
         target_topic = db.scalar(
             select(Topic)
             .options(selectinload(Topic.subtopics))
-            .where(Topic.id == topic_id, Topic.material_id == material_id)
+            .where(
+                Topic.id == topic_id,
+                Topic.material_id == material_id,
+                Topic.user_id == user_id,
+            )
         )
         if target_topic is None:
             raise QuestionGenerationError(
@@ -296,19 +306,22 @@ def generate_practice_question(
     else:
         target_topic, candidate_chunks = _select_topic_for_all_topics_mode(
             db,
+            user_id=user_id,
             material_id=material_id,
             all_chunks=all_chunks,
         )
 
     resolved_difficulty, adaptive_reason = resolve_adaptive_difficulty(
         db,
+        user_id=user_id,
         material_id=material_id,
         topic_id=topic_id,
         requested_difficulty=difficulty,
     )
 
     existing_q_stmt = select(PracticeQuestion.question_text).where(
-        PracticeQuestion.material_id == material_id
+        PracticeQuestion.user_id == user_id,
+        PracticeQuestion.material_id == material_id,
     )
     if target_topic is not None and topic_id is not None:
         existing_q_stmt = existing_q_stmt.where(PracticeQuestion.topic_id == target_topic.id)
@@ -425,6 +438,7 @@ def generate_practice_question(
         source_ref = material.title
 
     question_row = PracticeQuestion(
+        user_id=user_id,
         material_id=material.id,
         topic_id=target_topic.id if target_topic is not None else None,
         subtopic_id=None,

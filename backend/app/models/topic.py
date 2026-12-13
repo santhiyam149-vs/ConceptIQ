@@ -13,6 +13,7 @@ if TYPE_CHECKING:
     from app.models.material import StudyMaterial
     from app.models.practice import PracticeAttempt, PracticeQuestion
     from app.models.revision import Revision
+    from app.models.user import User
 
 
 class Topic(UUIDPrimaryKeyMixin, TimestampMixin, Base):
@@ -20,6 +21,12 @@ class Topic(UUIDPrimaryKeyMixin, TimestampMixin, Base):
 
     __tablename__ = "topics"
 
+    user_id: Mapped[str] = mapped_column(
+        String(36),
+        ForeignKey("users.id", ondelete="CASCADE"),
+        nullable=False,
+        index=True,
+    )
     material_id: Mapped[str] = mapped_column(
         String(36),
         ForeignKey("study_materials.id", ondelete="CASCADE"),
@@ -47,6 +54,10 @@ class Topic(UUIDPrimaryKeyMixin, TimestampMixin, Base):
     status: Mapped[str] = mapped_column(String(30), nullable=False, default="needs_practice")
     order_index: Mapped[int] = mapped_column(Integer, nullable=False, default=0)
 
+    user: Mapped["User"] = relationship(
+        "User",
+        back_populates="topics",
+    )
     material: Mapped["StudyMaterial"] = relationship(
         "StudyMaterial",
         back_populates="topics",

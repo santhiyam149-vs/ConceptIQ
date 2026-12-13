@@ -3,9 +3,11 @@
 from fastapi import APIRouter, Depends, HTTPException, Query, status
 from sqlalchemy.orm import Session
 
+from app.api.deps import get_current_user
 from app.core.database import get_db
 from app.models.base import ensure_utc
 from app.models.topic import Topic
+from app.models.user import User
 from app.schemas.dashboard import (
     DashboardResponse,
     DashboardRevisionReminder,
@@ -95,11 +97,12 @@ def _to_dashboard_topic_item(
 )
 def get_dashboard(
     language: str | None = Query(default="en", description="Preferred display language ('en' or 'hi')"),
+    current_user: User = Depends(get_current_user),
     db: Session = Depends(get_db),
 ) -> DashboardResponse:
-    """Return genuine learning counts, weak topics, recent topics, and recent materials."""
+    """Return genuine learning counts, weak topics, recent topics, and recent materials for user."""
     resolved_lang = _normalize_language_param(language)
-    summary = get_dashboard_summary(db, language=resolved_lang)
+    summary = get_dashboard_summary(db, user_id=current_user.id, language=resolved_lang)
 
     return DashboardResponse(
         topics_explored=summary.topics_explored,

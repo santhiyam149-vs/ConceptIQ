@@ -3,8 +3,10 @@
 from fastapi import APIRouter, Depends, HTTPException, status
 from sqlalchemy.orm import Session
 
+from app.api.deps import get_current_user
 from app.core.database import get_db
 from app.models.base import ensure_utc
+from app.models.user import User
 from app.schemas.practice import (
     PracticeEvaluateRequest,
     PracticeEvaluateResponse,
@@ -32,12 +34,14 @@ router = APIRouter(prefix="/practice", tags=["Practice"])
 )
 def create_practice_question(
     payload: PracticeQuestionRequest,
+    current_user: User = Depends(get_current_user),
     db: Session = Depends(get_db),
 ) -> PracticeQuestionResponse:
-    """Generate and persist one conceptual practice question with verified chunk provenance."""
+    """Generate and persist one conceptual practice question for the authenticated user."""
     try:
         result = generate_practice_question(
             db,
+            user_id=current_user.id,
             material_id=payload.material_id,
             topic_id=payload.topic_id,
             difficulty=payload.difficulty,
@@ -78,12 +82,14 @@ def create_practice_question(
 )
 def evaluate_answer(
     payload: PracticeEvaluateRequest,
+    current_user: User = Depends(get_current_user),
     db: Session = Depends(get_db),
 ) -> PracticeEvaluateResponse:
-    """Grade an answer against verified source chunks, verify quotes, and persist PracticeAttempt."""
+    """Grade an owned question's answer against verified source chunks and persist PracticeAttempt."""
     try:
         result = evaluate_practice_answer(
             db,
+            user_id=current_user.id,
             question_id=payload.question_id,
             material_id=payload.material_id,
             topic_id=payload.topic_id,

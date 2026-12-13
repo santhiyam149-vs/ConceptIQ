@@ -4,7 +4,7 @@
  * reschedule support, completion confirmation, and clean empty/unavailable states.
  */
 
-document.addEventListener('DOMContentLoaded', () => {
+document.addEventListener('DOMContentLoaded', async () => {
   const { t, escapeHtml, showToast, initShell } = window.ConceptIQUI;
   const API = window.ConceptIQAPI;
 
@@ -56,11 +56,14 @@ document.addEventListener('DOMContentLoaded', () => {
   let openRescheduleId = null;
   let confirmationNotice = null;
 
-  initShell({
+  let authReady = false;
+  const authUser = await initShell({
     onLanguageChange: () => {
-      loadData();
+      if (authReady) loadData();
     }
   });
+  if (!authUser) return;
+  authReady = true;
 
   function toDateKey(date) {
     const y = date.getFullYear();

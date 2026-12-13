@@ -2,7 +2,7 @@
  * ConceptIQ — Ask Your Notes (Multi-turn Source-Grounded Q&A with Conversation IDs)
  */
 
-document.addEventListener('DOMContentLoaded', () => {
+document.addEventListener('DOMContentLoaded', async () => {
   const { t, escapeHtml, showToast, initShell } = window.ConceptIQUI;
   const API = window.ConceptIQAPI;
 
@@ -485,8 +485,10 @@ document.addEventListener('DOMContentLoaded', () => {
     renderThread();
   }
 
-  initShell({
+  let authReady = false;
+  const authUser = await initShell({
     onLanguageChange: (lang) => {
+      if (!authReady) return;
       languageSelect.value = lang;
       if (materialSelect && materialSelect.options.length > 0) {
         materialSelect.options[0].textContent = t('ask_select_mat');
@@ -502,6 +504,8 @@ document.addEventListener('DOMContentLoaded', () => {
       renderThread();
     }
   });
+  if (!authUser) return;
+  authReady = true;
 
   languageSelect.addEventListener('change', () => {
     if (selectedMaterialId) {

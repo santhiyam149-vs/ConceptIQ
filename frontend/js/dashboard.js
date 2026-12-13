@@ -3,7 +3,7 @@
  * Connects directly with Study Materials, Topics, Practice, and Revision APIs.
  */
 
-document.addEventListener('DOMContentLoaded', () => {
+document.addEventListener('DOMContentLoaded', async () => {
   const { t, escapeHtml, formatDate, initShell } = window.ConceptIQUI;
   const API = window.ConceptIQAPI;
 
@@ -32,9 +32,14 @@ document.addEventListener('DOMContentLoaded', () => {
     materialTitleById: new Map()
   };
 
-  initShell({
-    onLanguageChange: () => loadDashboard()
+  let authReady = false;
+  const authUser = await initShell({
+    onLanguageChange: () => {
+      if (authReady) loadDashboard();
+    }
   });
+  if (!authUser) return;
+  authReady = true;
 
   function setLoading() {
     continueEl.innerHTML = '<div class="skeleton" style="height:64px;"></div>';
@@ -389,13 +394,13 @@ document.addEventListener('DOMContentLoaded', () => {
 
   // Automatically refresh when returning from Study Materials, Topics, or Practice
   window.addEventListener('pageshow', (e) => {
-    if (e.persisted) loadDashboard();
+    if (e.persisted && authReady) loadDashboard();
   });
   document.addEventListener('visibilitychange', () => {
-    if (document.visibilityState === 'visible') loadDashboard();
+    if (document.visibilityState === 'visible' && authReady) loadDashboard();
   });
   window.addEventListener('storage', (e) => {
-    if (e.key === 'conceptiq_last_activity_at') loadDashboard();
+    if (e.key === 'conceptiq_last_activity_at' && authReady) loadDashboard();
   });
 
   loadDashboard();

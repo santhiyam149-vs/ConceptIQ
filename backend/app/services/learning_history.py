@@ -88,12 +88,13 @@ def _localized_upload_summary(material: StudyMaterial, language: str) -> str:
 def list_learning_history(
     db: Session,
     *,
+    user_id: str,
     activity_type: str = "all",
     material_id: str | None = None,
     search: str | None = None,
     language: str = "en",
 ) -> list[HistoryItemResponse]:
-    """Fetch genuine Ask, Practice, Revision, and Upload history without mutating DB rows."""
+    """Fetch genuine Ask, Practice, Revision, and Upload history strictly for user_id."""
     lang = "hi" if (language or "en").strip().lower() == "hi" else "en"
     clean_mat_id = (
         material_id.strip()
@@ -110,6 +111,7 @@ def list_learning_history(
                 selectinload(AskConversation.material),
                 selectinload(AskConversation.topic),
             )
+            .where(AskConversation.user_id == user_id)
         )
         if clean_mat_id:
             conv_stmt = conv_stmt.where(AskConversation.material_id == clean_mat_id)
@@ -152,6 +154,7 @@ def list_learning_history(
                 selectinload(PracticeAttempt.material),
                 selectinload(PracticeAttempt.topic),
             )
+            .where(PracticeAttempt.user_id == user_id)
         )
         if clean_mat_id:
             att_stmt = att_stmt.where(PracticeAttempt.material_id == clean_mat_id)
@@ -195,11 +198,12 @@ def list_learning_history(
         rev_stmt = (
             select(Revision)
             .options(selectinload(Revision.topic), selectinload(Revision.material))
+            .where(Revision.user_id == user_id)
         )
         if clean_mat_id:
             rev_stmt = rev_stmt.where(Revision.material_id == clean_mat_id)
         revs = list(db.scalars(rev_stmt).all())
-        stats_map = get_topic_attempt_stats(db, [r.topic_id for r in revs])
+        stats_map = get_topic_attempt_stats(db, [r.topic_id for r in revs], user_id=user_id)
         ref_today = utc_today()
         for rev in revs:
             topic_name = rev.topic.localized_name(lang) if rev.topic is not None else None
@@ -234,7 +238,7 @@ def list_learning_history(
             )
 
     if activity_type in ("all", "upload"):
-        mat_stmt = select(StudyMaterial)
+        mat_stmt = select(StudyMaterial).where(StudyMaterial.user_id == user_id)
         if clean_mat_id:
             mat_stmt = mat_stmt.where(StudyMaterial.id == clean_mat_id)
         materials = list(db.scalars(mat_stmt).all())

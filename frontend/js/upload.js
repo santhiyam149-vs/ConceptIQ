@@ -2,7 +2,7 @@
  * ConceptIQ — Study Materials Page Logic
  */
 
-document.addEventListener('DOMContentLoaded', () => {
+document.addEventListener('DOMContentLoaded', async () => {
   const { t, escapeHtml, formatDate, showToast, confirmDialog, initShell } = window.ConceptIQUI;
   const API = window.ConceptIQAPI;
 
@@ -496,13 +496,17 @@ document.addEventListener('DOMContentLoaded', () => {
 
   langFilter.addEventListener('change', renderMaterials);
 
-  initShell({
+  let authReady = false;
+  const authUser = await initShell({
     onLanguageChange: () => {
+      if (!authReady) return;
       setMode(currentMode);
       charCountEl.textContent = `${notesTextarea.value.trim().length} ${t('up_chars')}`;
       renderMaterials();
     }
   });
+  if (!authUser) return;
+  authReady = true;
 
   setMode('pdf');
   loadMaterials();

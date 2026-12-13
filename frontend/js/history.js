@@ -3,7 +3,7 @@
  * Focused strictly on previous conversations, practice attempts, revisions, and material logs.
  */
 
-document.addEventListener('DOMContentLoaded', () => {
+document.addEventListener('DOMContentLoaded', async () => {
   const { t, escapeHtml, formatDate, initShell } = window.ConceptIQUI;
   const API = window.ConceptIQAPI;
 
@@ -30,14 +30,18 @@ document.addEventListener('DOMContentLoaded', () => {
   let historyUnavailable = false;
   let selectedId = null;
 
-  initShell({
+  let authReady = false;
+  const authUser = await initShell({
     onLanguageChange: () => {
+      if (!authReady) return;
       if (materialFilter && materialFilter.options.length > 0) {
         materialFilter.options[0].textContent = t('label_all_materials_lower');
       }
       loadHistory();
     }
   });
+  if (!authUser) return;
+  authReady = true;
 
   // Sync initial active type tab button from URL query param
   typeTabs.forEach((btn) => {

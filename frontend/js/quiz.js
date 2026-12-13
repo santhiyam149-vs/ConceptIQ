@@ -2,7 +2,7 @@
  * ConceptIQ — Practice Lab & Evaluation Logic
  */
 
-document.addEventListener('DOMContentLoaded', () => {
+document.addEventListener('DOMContentLoaded', async () => {
   const { t, escapeHtml, showToast, initShell } = window.ConceptIQUI;
   const API = window.ConceptIQAPI;
 
@@ -175,8 +175,10 @@ document.addEventListener('DOMContentLoaded', () => {
     }
   }
 
-  initShell({
+  let authReady = false;
+  const authUser = await initShell({
     onLanguageChange: (lang) => {
+      if (!authReady) return;
       languageSelect.value = lang;
       saveSessionState();
       syncConceptMapLinks();
@@ -199,6 +201,8 @@ document.addEventListener('DOMContentLoaded', () => {
       }
     }
   });
+  if (!authUser) return;
+  authReady = true;
 
   syncConceptMapLinks(preMaterialId, preTopicId);
 

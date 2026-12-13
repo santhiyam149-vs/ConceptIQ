@@ -155,6 +155,7 @@ def _clean_list(values: list[str], limit: int) -> list[str]:
 def build_verified_topics(
     extracted: _TopicExtractionPayload,
     *,
+    user_id: str,
     material_id: str,
     chunks_by_id: dict[str, MaterialChunk],
     is_pdf: bool,
@@ -204,6 +205,7 @@ def build_verified_topics(
         primary_cm = (cm_hi or cm_en) if lang == "hi" else (cm_en or cm_hi)
 
         topic_row = Topic(
+            user_id=user_id,
             material_id=material_id,
             name=primary_name[:255],
             name_en=(clean_name_en or primary_name)[:255],
@@ -460,12 +462,12 @@ def localize_topics_in_place(
     return topics
 
 
-def _load_material_topics(db: Session, material_id: str) -> list[Topic]:
-    """Load persisted topics with subtopics and material relation for a material."""
+def _load_material_topics(db: Session, material_id: str, *, user_id: str) -> list[Topic]:
+    """Load persisted topics with subtopics and material relation for an owned material."""
     stmt = (
         select(Topic)
         .options(selectinload(Topic.subtopics), selectinload(Topic.material))
-        .where(Topic.material_id == material_id)
+        .where(Topic.material_id == material_id, Topic.user_id == user_id)
         .order_by(Topic.order_index.asc(), Topic.created_at.asc())
     )
     return list(db.scalars(stmt).all())
@@ -474,6 +476,7 @@ def _load_material_topics(db: Session, material_id: str) -> list[Topic]:
 def extract_topics_for_material(
     db: Session,
     *,
+    user_id: str,
     material_id: str,
     language: str = "en",
     force: bool = False,
@@ -482,7 +485,7 @@ def extract_topics_for_material(
     material = db.scalar(
         select(StudyMaterial)
         .options(selectinload(StudyMaterial.chunks))
-        .where(StudyMaterial.id == material_id)
+        .where(StudyMaterial.id == material_id, StudyMaterial.user_id == user_id)
     )
     if material is None:
         raise TopicExtractionError(404, "Study material not found.")
@@ -496,10 +499,10 @@ def extract_topics_for_material(
             "This material does not have enough extractable content to generate topics.",
         )
 
-    existing_topics = _load_material_topics(db, material_id)
+    existing_topics = _load_material_topics(db, material_id, user_id=user_id)
     if existing_topics and not force:
         localize_topics_in_place(db, topics=existing_topics, target_language=language)
-        refreshed_topics = _load_material_topics(db, material_id)
+        refreshed_topics = _load_material_topics(db, material_id, user_id=user_id)
         return TopicExtractionResult(
             material_id=material_id,
             already_extracted=True,
@@ -550,6 +553,7 @@ def extract_topics_for_material(
 
     new_topics = build_verified_topics(
         extracted,
+        user_id=user_id,
         material_id=material_id,
         chunks_by_id=chunks_by_id,
         is_pdf=is_pdf,
@@ -570,7 +574,7 @@ def extract_topics_for_material(
     db.add_all(new_topics)
     db.commit()
 
-    persisted_topics = _load_material_topics(db, material_id)
+    persisted_topics = _load_material_topics(db, material_id, user_id=user_id)
     return TopicExtractionResult(
         material_id=material_id,
         already_extracted=False,

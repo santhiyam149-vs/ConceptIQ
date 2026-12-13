@@ -175,6 +175,7 @@ def _load_verified_source_chunks(
     fallback_query = f"{question.question_text} {question.expected_answer or ''}".strip()
     retrieval = search_material_chunks(
         db,
+        user_id=question.user_id,
         material_id=question.material_id,
         topic_id=question.topic_id,
         query=fallback_query,
@@ -222,6 +223,7 @@ def _build_evaluation_context(
 def evaluate_practice_answer(
     db: Session,
     *,
+    user_id: str,
     question_id: str,
     material_id: str,
     topic_id: str | None,
@@ -236,9 +238,14 @@ def evaluate_practice_answer(
             joinedload(PracticeQuestion.topic),
             joinedload(PracticeQuestion.source_chunk),
         )
-        .where(PracticeQuestion.id == question_id)
+        .where(PracticeQuestion.id == question_id, PracticeQuestion.user_id == user_id)
     )
-    if question is None or question.material is None:
+    if (
+        question is None
+        or question.material is None
+        or question.material.user_id != user_id
+        or (question.topic is not None and question.topic.user_id != user_id)
+    ):
         raise AnswerEvaluationError(404, "Practice question not found.")
 
     if question.material_id != material_id:
@@ -352,6 +359,7 @@ def evaluate_practice_answer(
         source_ref = material.title
 
     attempt = PracticeAttempt(
+        user_id=user_id,
         question_id=question.id,
         material_id=question.material_id,
         topic_id=effective_topic_id,
@@ -376,11 +384,13 @@ def evaluate_practice_answer(
         if effective_topic_id is not None:
             recalculate_topic_progress(
                 db,
+                user_id=user_id,
                 topic_id=effective_topic_id,
                 latest_attempt=attempt,
             )
             schedule_revision_for_topic(
                 db,
+                user_id=user_id,
                 topic_id=effective_topic_id,
                 latest_attempt=attempt,
             )

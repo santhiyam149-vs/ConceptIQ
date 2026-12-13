@@ -3,7 +3,9 @@
 from fastapi import APIRouter, Depends, HTTPException, Query, status
 from sqlalchemy.orm import Session
 
+from app.api.deps import get_current_user
 from app.core.database import get_db
+from app.models.user import User
 from app.schemas.history import HistoryListResponse
 from app.services.learning_history import list_learning_history
 
@@ -27,9 +29,10 @@ def get_learning_history(
     material_id: str | None = Query(default=None, description="Optional material ID filter"),
     search: str | None = Query(default=None, description="Optional case-insensitive text search"),
     language: str | None = Query(default="en", description="Preferred display language ('en' or 'hi')"),
+    current_user: User = Depends(get_current_user),
     db: Session = Depends(get_db),
 ) -> HistoryListResponse:
-    """Return chronological learning records from SQLite without mutating stored data."""
+    """Return chronological learning records strictly for the authenticated user."""
     clean_type = (activity_type or "all").strip().lower()
     if clean_type not in ALLOWED_HISTORY_TYPES:
         raise HTTPException(
@@ -46,6 +49,7 @@ def get_learning_history(
 
     items = list_learning_history(
         db,
+        user_id=current_user.id,
         activity_type=clean_type,
         material_id=material_id,
         search=search,

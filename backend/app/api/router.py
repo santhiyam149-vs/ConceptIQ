@@ -4,6 +4,7 @@ from fastapi import APIRouter
 
 from app.api.routes import (
     ask,
+    auth,
     dashboard,
     health,
     history,
@@ -16,6 +17,7 @@ from app.api.routes import (
 
 api_v1_router = APIRouter()
 api_v1_router.include_router(health.router)
+api_v1_router.include_router(auth.router)
 api_v1_router.include_router(dashboard.router)
 api_v1_router.include_router(materials.router)
 api_v1_router.include_router(topics.router)

@@ -3,7 +3,9 @@
 from fastapi import APIRouter, Depends, HTTPException
 from sqlalchemy.orm import Session
 
+from app.api.deps import get_current_user
 from app.core.database import get_db
+from app.models.user import User
 from app.schemas.retrieval import (
     RetrievalSearchRequest,
     RetrievalSearchResponse,
@@ -22,12 +24,14 @@ router = APIRouter(prefix="/retrieval", tags=["Retrieval"])
 )
 def search_material(
     payload: RetrievalSearchRequest,
+    current_user: User = Depends(get_current_user),
     db: Session = Depends(get_db),
 ) -> RetrievalSearchResponse:
-    """Search chunks belonging strictly to a single material (and optional topic) via BM25."""
+    """Search chunks belonging strictly to the authenticated user's material via BM25."""
     try:
         result = search_material_chunks(
             db,
+            user_id=current_user.id,
             material_id=payload.material_id,
             query=payload.query,
             topic_id=payload.topic_id,

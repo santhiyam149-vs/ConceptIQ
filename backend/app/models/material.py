@@ -13,12 +13,20 @@ if TYPE_CHECKING:
     from app.models.practice import PracticeAttempt, PracticeQuestion
     from app.models.revision import Revision
     from app.models.topic import Topic
+    from app.models.user import User
 
 
 class StudyMaterial(UUIDPrimaryKeyMixin, TimestampMixin, Base):
     """Represents an uploaded PDF or pasted study material."""
 
     __tablename__ = "study_materials"
+
+    user_id: Mapped[str] = mapped_column(
+        String(36),
+        ForeignKey("users.id", ondelete="CASCADE"),
+        nullable=False,
+        index=True,
+    )
 
     title: Mapped[str] = mapped_column(String(255), nullable=False)
     source_type: Mapped[str] = mapped_column(String(20), nullable=False)
@@ -31,6 +39,10 @@ class StudyMaterial(UUIDPrimaryKeyMixin, TimestampMixin, Base):
     chunk_count: Mapped[int] = mapped_column(Integer, nullable=False, default=0)
     status: Mapped[str] = mapped_column(String(30), nullable=False, default="uploaded")
 
+    user: Mapped["User"] = relationship(
+        "User",
+        back_populates="study_materials",
+    )
     chunks: Mapped[list["MaterialChunk"]] = relationship(
         "MaterialChunk",
         back_populates="material",

@@ -3,7 +3,7 @@
  * Strict real-data rendering: zero dummy topics, zero artificial edges, zero technical error banners.
  */
 
-document.addEventListener('DOMContentLoaded', () => {
+document.addEventListener('DOMContentLoaded', async () => {
   const { t, escapeHtml, formatDate, initShell } = window.ConceptIQUI;
   const API = window.ConceptIQAPI;
 
@@ -50,8 +50,10 @@ document.addEventListener('DOMContentLoaded', () => {
     }
   }
 
-  initShell({
+  let authReady = false;
+  const authUser = await initShell({
     onLanguageChange: (nextLang) => {
+      if (!authReady) return;
       syncLangBadge(nextLang);
       if (materialSelect && materialSelect.options.length > 0) {
         materialSelect.options[0].textContent = t('label_all_materials');
@@ -60,6 +62,8 @@ document.addEventListener('DOMContentLoaded', () => {
       if (selectedTopicId) loadTopicDetail(selectedTopicId);
     }
   });
+  if (!authUser) return;
+  authReady = true;
   syncLangBadge(API.getPreferredLanguage());
 
   function syncFilterUI() {

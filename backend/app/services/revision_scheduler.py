@@ -193,13 +193,23 @@ def determine_revision_plan(
 def schedule_revision_for_topic(
     db: Session,
     *,
+    user_id: str,
     topic_id: str,
     latest_attempt: PracticeAttempt,
     today: date | None = None,
 ) -> Revision | None:
-    """Create or update the single active revision for a topic inside the active transaction."""
-    topic = db.get(Topic, topic_id)
-    if topic is None:
+    """Create or update the single active revision for an owned topic inside the transaction."""
+    topic = db.scalar(
+        select(Topic)
+        .options(selectinload(Topic.material))
+        .where(Topic.id == topic_id, Topic.user_id == user_id)
+    )
+    if (
+        topic is None
+        or topic.material is None
+        or topic.material.user_id != user_id
+        or latest_attempt.user_id != user_id
+    ):
         return None
 
     ref_today = today or utc_today()
@@ -213,6 +223,7 @@ def schedule_revision_for_topic(
     completed_count = int(
         db.scalar(
             select(func.count(Revision.id)).where(
+                Revision.user_id == user_id,
                 Revision.topic_id == topic_id,
                 Revision.status == DB_STATUS_COMPLETED,
             )
@@ -232,6 +243,7 @@ def schedule_revision_for_topic(
     existing_active = db.scalars(
         select(Revision)
         .where(
+            Revision.user_id == user_id,
             Revision.topic_id == topic_id,
             Revision.status != DB_STATUS_COMPLETED,
         )
@@ -249,6 +261,7 @@ def schedule_revision_for_topic(
         return existing_active
 
     revision = Revision(
+        user_id=user_id,
         material_id=topic.material_id,
         topic_id=topic.id,
         status=DB_STATUS_PENDING,
@@ -351,14 +364,20 @@ def _to_record_view(
     )
 
 
-def _fetch_revision_or_404(db: Session, revision_id: str) -> Revision:
-    """Load a Revision with Topic and StudyMaterial eagerly, or raise 404."""
+def _fetch_revision_or_404(db: Session, revision_id: str, *, user_id: str) -> Revision:
+    """Load an owned Revision with Topic and StudyMaterial eagerly, or raise 404."""
     revision = db.scalars(
         select(Revision)
         .options(selectinload(Revision.topic), selectinload(Revision.material))
-        .where(Revision.id == revision_id)
+        .where(Revision.id == revision_id, Revision.user_id == user_id)
     ).first()
-    if revision is None:
+    if (
+        revision is None
+        or revision.material is None
+        or revision.material.user_id != user_id
+        or revision.topic is None
+        or revision.topic.user_id != user_id
+    ):
         raise RevisionSchedulerError(404, f"Revision '{revision_id}' not found.")
     return revision
 
@@ -366,6 +385,7 @@ def _fetch_revision_or_404(db: Session, revision_id: str) -> Revision:
 def list_revisions(
     db: Session,
     *,
+    user_id: str,
     status_filter: str | None = None,
     material_id: str | None = None,
     language: str = "en",
@@ -387,6 +407,7 @@ def list_revisions(
     stmt = (
         select(Revision)
         .options(selectinload(Revision.topic), selectinload(Revision.material))
+        .where(Revision.user_id == user_id)
     )
     if material_id and material_id.strip() and material_id.strip().lower() != "all":
         stmt = stmt.where(Revision.material_id == material_id.strip())
@@ -410,7 +431,7 @@ def list_revisions(
         )
 
     rows = list(db.scalars(stmt).all())
-    stats_map = get_topic_attempt_stats(db, [row.topic_id for row in rows])
+    stats_map = get_topic_attempt_stats(db, [row.topic_id for row in rows], user_id=user_id)
     views = [
         _to_record_view(row, stats_map.get(row.topic_id), today=ref_today, language=language)
         for row in rows
@@ -436,13 +457,14 @@ def list_revisions(
 def complete_revision(
     db: Session,
     *,
+    user_id: str,
     revision_id: str,
     language: str = "en",
     today: date | None = None,
 ) -> RevisionRecordView:
     """Mark a revision completed idempotently and return its enriched view."""
     ref_today = today or utc_today()
-    revision = _fetch_revision_or_404(db, revision_id)
+    revision = _fetch_revision_or_404(db, revision_id, user_id=user_id)
 
     try:
         if revision.status != DB_STATUS_COMPLETED:
@@ -456,14 +478,15 @@ def complete_revision(
         db.rollback()
         raise
 
-    refreshed = _fetch_revision_or_404(db, revision_id)
-    stats_map = get_topic_attempt_stats(db, [refreshed.topic_id])
+    refreshed = _fetch_revision_or_404(db, revision_id, user_id=user_id)
+    stats_map = get_topic_attempt_stats(db, [refreshed.topic_id], user_id=user_id)
     return _to_record_view(refreshed, stats_map.get(refreshed.topic_id), today=ref_today, language=language)
 
 
 def reschedule_revision(
     db: Session,
     *,
+    user_id: str,
     revision_id: str,
     recommended_date: date,
     language: str = "en",
@@ -471,10 +494,11 @@ def reschedule_revision(
 ) -> RevisionRecordView:
     """Reschedule a revision, enforcing at most one active revision per topic."""
     ref_today = today or utc_today()
-    revision = _fetch_revision_or_404(db, revision_id)
+    revision = _fetch_revision_or_404(db, revision_id, user_id=user_id)
 
     duplicate_active = db.scalars(
         select(Revision.id).where(
+            Revision.user_id == user_id,
             Revision.topic_id == revision.topic_id,
             Revision.status != DB_STATUS_COMPLETED,
             Revision.id != revision.id,
@@ -495,14 +519,15 @@ def reschedule_revision(
         db.rollback()
         raise
 
-    refreshed = _fetch_revision_or_404(db, revision_id)
-    stats_map = get_topic_attempt_stats(db, [refreshed.topic_id])
+    refreshed = _fetch_revision_or_404(db, revision_id, user_id=user_id)
+    stats_map = get_topic_attempt_stats(db, [refreshed.topic_id], user_id=user_id)
     return _to_record_view(refreshed, stats_map.get(refreshed.topic_id), today=ref_today, language=language)
 
 
 def get_due_revision_summary(
     db: Session,
     *,
+    user_id: str,
     limit: int = 10,
     language: str = "en",
     today: date | None = None,
@@ -510,6 +535,7 @@ def get_due_revision_summary(
     """Return total due/overdue count and sorted top reminders for Dashboard."""
     ref_today = today or utc_today()
     due_filter = (
+        Revision.user_id == user_id,
         Revision.status != DB_STATUS_COMPLETED,
         Revision.recommended_date <= ref_today,
     )
@@ -543,7 +569,7 @@ def get_due_revision_summary(
         ).all()
     )
 
-    stats_map = get_topic_attempt_stats(db, [row.topic_id for row in rows])
+    stats_map = get_topic_attempt_stats(db, [row.topic_id for row in rows], user_id=user_id)
     reminders = [
         _to_record_view(row, stats_map.get(row.topic_id), today=ref_today, language=language)
         for row in rows

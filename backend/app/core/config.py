@@ -3,6 +3,7 @@
 from functools import lru_cache
 import json
 from pathlib import Path
+import secrets
 from typing import Annotated
 
 from pydantic import Field, field_validator
@@ -10,6 +11,8 @@ from pydantic_settings import BaseSettings, NoDecode, SettingsConfigDict
 
 BACKEND_DIR = Path(__file__).resolve().parents[2]
 ENV_FILE_PATH = BACKEND_DIR / ".env"
+_EPHEMERAL_DEV_JWT_SECRET = secrets.token_urlsafe(48)
+_PLACEHOLDER_PREFIXES = ("your_", "change_me", "replace_me")
 
 
 class Settings(BaseSettings):
@@ -50,6 +53,14 @@ class Settings(BaseSettings):
     gemini_api_key: str | None = Field(default=None, alias="GEMINI_API_KEY")
     gemini_model: str = Field(default="gemini-3.5-flash-lite", alias="GEMINI_MODEL")
     gemini_timeout_seconds: int = Field(default=20, alias="GEMINI_TIMEOUT_SECONDS")
+    jwt_secret_key: str | None = Field(default=None, alias="JWT_SECRET_KEY")
+    jwt_algorithm: str = Field(default="HS256", alias="JWT_ALGORITHM")
+    jwt_access_token_expire_minutes: int = Field(
+        default=60,
+        ge=1,
+        le=1440,
+        alias="JWT_ACCESS_TOKEN_EXPIRE_MINUTES",
+    )
 
     @field_validator("cors_origins", mode="before")
     @classmethod
@@ -94,6 +105,18 @@ class Settings(BaseSettings):
     def max_upload_bytes(self) -> int:
         """Maximum permitted PDF upload size in bytes."""
         return self.max_upload_size_mb * 1024 * 1024
+
+    def resolved_jwt_secret(self) -> str:
+        """Return configured JWT secret or an ephemeral dev secret; fail fast in production."""
+        raw = (self.jwt_secret_key or "").strip()
+        is_placeholder = not raw or raw.lower().startswith(_PLACEHOLDER_PREFIXES)
+        if not is_placeholder and len(raw) >= 32:
+            return raw
+        if self.app_env.strip().lower() in ("development", "dev", "test", "testing"):
+            return _EPHEMERAL_DEV_JWT_SECRET
+        raise RuntimeError(
+            "JWT_SECRET_KEY must be configured with at least 32 characters outside development."
+        )
 
 
 @lru_cache

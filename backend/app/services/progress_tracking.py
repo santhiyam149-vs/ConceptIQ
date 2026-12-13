@@ -78,11 +78,14 @@ def compute_recency_weighted_mastery(scores: list[float]) -> float:
 def recalculate_topic_progress(
     db: Session,
     *,
+    user_id: str,
     topic_id: str,
     latest_attempt: PracticeAttempt | None = None,
 ) -> tuple[float, str, float | None]:
     """Recalculate Topic.mastery_score, Topic.status, and optional PracticeAttempt.mastery_delta."""
-    topic = db.get(Topic, topic_id)
+    topic = db.scalar(
+        select(Topic).where(Topic.id == topic_id, Topic.user_id == user_id)
+    )
     if topic is None:
         return 0.0, STATUS_NOT_TESTED, None
 
@@ -94,6 +97,7 @@ def recalculate_topic_progress(
         db.scalars(
             select(PracticeAttempt)
             .where(
+                PracticeAttempt.user_id == user_id,
                 PracticeAttempt.topic_id == topic_id,
                 evaluated_filter,
             )
@@ -128,6 +132,8 @@ def recalculate_topic_progress(
 def get_topic_attempt_stats(
     db: Session,
     topic_ids: list[str],
+    *,
+    user_id: str,
 ) -> dict[str, TopicAttemptStats]:
     """Fetch attempt count, latest score, and latest timestamp per topic in two grouped queries."""
     clean_ids = list({tid for tid in topic_ids if tid})
@@ -145,6 +151,7 @@ def get_topic_attempt_stats(
             func.count(PracticeAttempt.id),
         )
         .where(
+            PracticeAttempt.user_id == user_id,
             PracticeAttempt.topic_id.in_(clean_ids),
             evaluated_filter,
         )
@@ -168,6 +175,7 @@ def get_topic_attempt_stats(
             .label("rn"),
         )
         .where(
+            PracticeAttempt.user_id == user_id,
             PracticeAttempt.topic_id.in_(list(counts_by_topic.keys())),
             evaluated_filter,
         )
@@ -218,13 +226,15 @@ class DashboardSummaryData:
 def get_dashboard_summary(
     db: Session,
     *,
+    user_id: str,
     language: str = "en",
 ) -> DashboardSummaryData:
-    """Aggregate real learning metrics, weak topics, recent topics, and materials from SQLite."""
+    """Aggregate real learning metrics, weak topics, recent topics, and materials for one user."""
     topics = list(
         db.scalars(
             select(Topic)
             .options(selectinload(Topic.material))
+            .where(Topic.user_id == user_id)
             .order_by(Topic.updated_at.desc(), Topic.created_at.desc())
         ).all()
     )
@@ -234,11 +244,17 @@ def get_dashboard_summary(
         PracticeAttempt.is_correct.is_not(None),
     )
     questions_answered = int(
-        db.scalar(select(func.count(PracticeAttempt.id)).where(evaluated_filter)) or 0
+        db.scalar(
+            select(func.count(PracticeAttempt.id)).where(
+                PracticeAttempt.user_id == user_id,
+                evaluated_filter,
+            )
+        )
+        or 0
     )
 
     topic_ids = [t.id for t in topics]
-    stats_map = get_topic_attempt_stats(db, topic_ids)
+    stats_map = get_topic_attempt_stats(db, topic_ids, user_id=user_id)
 
     weak_pairs: list[tuple[Topic, TopicAttemptStats | None]] = []
     for topic in topics:
@@ -266,6 +282,7 @@ def get_dashboard_summary(
     recent_materials = list(
         db.scalars(
             select(StudyMaterial)
+            .where(StudyMaterial.user_id == user_id)
             .order_by(StudyMaterial.created_at.desc())
             .limit(6)
         ).all()
@@ -275,6 +292,7 @@ def get_dashboard_summary(
 
     revisions_due_count, revision_reminders = get_due_revision_summary(
         db,
+        user_id=user_id,
         limit=10,
         language=language,
     )

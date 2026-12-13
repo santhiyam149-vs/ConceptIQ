@@ -1,0 +1,96 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0">
+  <title>Log In — ConceptIQ</title>
+  <link rel="stylesheet" href="style.css">
+</head>
+<body class="auth-body">
+  <header class="landing-nav">
+    <div class="landing-container landing-nav-inner">
+      <a href="index.html" class="brand" style="margin-bottom:0;">
+        <span class="brand-mark" aria-hidden="true">
+          <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round" stroke-linejoin="round">
+            <path d="M12 3l1.9 5.1L19 10l-5.1 1.9L12 17l-1.9-5.1L5 10l5.1-1.9L12 3z"/>
+          </svg>
+        </span>
+        <span class="brand-name">ConceptIQ</span>
+      </a>
+      <div class="topbar-actions">
+        <div class="lang-pill" role="group" data-i18n-aria="aria_lang_selector" aria-label="Language selector">
+          <button type="button" class="lang-btn" data-lang-choice="en">EN</button>
+          <button type="button" class="lang-btn" data-lang-choice="hi">HI</button>
+        </div>
+      </div>
+    </div>
+  </header>
+
+  <main class="auth-main">
+    <section class="auth-card" aria-labelledby="login-heading">
+      <div class="auth-card-head">
+        <div class="auth-badge" data-i18n="auth_badge_learner">Personal Study Space</div>
+        <h1 id="login-heading" class="auth-title" data-i18n="auth_login_title">Welcome back</h1>
+        <p class="auth-subtitle" data-i18n="auth_login_subtitle">Log in to continue your concepts, practice, and revision progress.</p>
+      </div>
+
+      <div id="auth-notice-banner" class="auth-alert hidden" role="status" style="margin-bottom:14px;"></div>
+      <div id="auth-error-banner" class="auth-alert auth-alert-error hidden" role="alert" style="margin-bottom:14px;"></div>
+
+      <form id="login-form" class="auth-form" novalidate>
+        <div class="auth-field">
+          <label class="form-label" for="login-email" data-i18n="auth_email_lbl">Email Address</label>
+          <input
+            id="login-email"
+            name="email"
+            type="email"
+            class="input"
+            autocomplete="email"
+            required
+            placeholder="you@example.com"
+            data-i18n-placeholder="auth_email_ph"
+          >
+        </div>
+
+        <div class="auth-field">
+          <label class="form-label" for="login-password" data-i18n="auth_password_lbl">Password</label>
+          <div class="password-input-wrap">
+            <input
+              id="login-password"
+              name="password"
+              type="password"
+              class="input"
+              autocomplete="current-password"
+              required
+              placeholder="Enter your password"
+              data-i18n-placeholder="auth_password_ph"
+            >
+            <button
+              type="button"
+              class="password-toggle-btn"
+              data-toggle-password="login-password"
+              aria-pressed="false"
+              data-i18n="auth_show_pw"
+            >Show</button>
+          </div>
+        </div>
+
+        <button type="submit" id="login-submit-btn" class="btn btn-primary btn-lg" style="width:100%; margin-top:4px;" data-i18n="auth_login_btn">Log In</button>
+      </form>
+
+      <div class="auth-footer-link">
+        <span data-i18n="auth_no_account">New to ConceptIQ?</span>
+        <a href="register.html" data-i18n="auth_link_register">Create Account</a>
+      </div>
+      <div style="text-align:center; margin-top:10px;">
+        <a href="index.html" class="text-xs muted" data-i18n="auth_back_home">← Back to home</a>
+      </div>
+    </section>
+  </main>
+
+  <script src="js/api.js"></script>
+  <script src="js/i18n.js"></script>
+  <script src="js/ui.js"></script>
+  <script src="js/auth.js"></script>
+</body>
+</html>

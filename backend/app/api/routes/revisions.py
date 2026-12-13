@@ -3,7 +3,9 @@
 from fastapi import APIRouter, Depends, HTTPException, Query, status
 from sqlalchemy.orm import Session
 
+from app.api.deps import get_current_user
 from app.core.database import get_db
+from app.models.user import User
 from app.schemas.revision import (
     RevisionListResponse,
     RevisionRescheduleRequest,
@@ -72,13 +74,15 @@ def get_revisions(
         default="en",
         description="Preferred display language ('en' or 'hi')",
     ),
+    current_user: User = Depends(get_current_user),
     db: Session = Depends(get_db),
 ) -> RevisionListResponse:
-    """Return enriched revisions filtered by effective status and/or material ID."""
+    """Return enriched revisions owned by the authenticated user."""
     resolved_lang = _normalize_language_param(language)
     try:
         views = list_revisions(
             db,
+            user_id=current_user.id,
             status_filter=status,
             material_id=material_id,
             language=resolved_lang,
@@ -98,12 +102,18 @@ def get_revisions(
 def mark_revision_complete(
     revision_id: str,
     language: str | None = Query(default="en", description="Preferred display language ('en' or 'hi')"),
+    current_user: User = Depends(get_current_user),
     db: Session = Depends(get_db),
 ) -> RevisionResponse:
-    """Mark the revision completed with a UTC timestamp (idempotent if already completed)."""
+    """Mark an owned revision completed with a UTC timestamp (idempotent if already completed)."""
     resolved_lang = _normalize_language_param(language)
     try:
-        view = complete_revision(db, revision_id=revision_id, language=resolved_lang)
+        view = complete_revision(
+            db,
+            user_id=current_user.id,
+            revision_id=revision_id,
+            language=resolved_lang,
+        )
     except RevisionSchedulerError as exc:
         raise HTTPException(status_code=exc.status_code, detail=exc.detail) from exc
 
@@ -119,13 +129,15 @@ def reschedule_revision_route(
     revision_id: str,
     payload: RevisionRescheduleRequest,
     language: str | None = Query(default="en", description="Preferred display language ('en' or 'hi')"),
+    current_user: User = Depends(get_current_user),
     db: Session = Depends(get_db),
 ) -> RevisionResponse:
-    """Update a revision's recommended_date and prevent duplicate active topic revisions."""
+    """Update an owned revision's recommended_date and prevent duplicate active revisions."""
     resolved_lang = _normalize_language_param(language)
     try:
         view = reschedule_revision(
             db,
+            user_id=current_user.id,
             revision_id=revision_id,
             recommended_date=payload.recommended_date,
             language=resolved_lang,

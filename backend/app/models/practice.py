@@ -11,6 +11,7 @@ from app.models.base import CreatedAtMixin, UUIDPrimaryKeyMixin
 if TYPE_CHECKING:
     from app.models.material import MaterialChunk, StudyMaterial
     from app.models.topic import Subtopic, Topic
+    from app.models.user import User
 
 
 class PracticeQuestion(UUIDPrimaryKeyMixin, CreatedAtMixin, Base):
@@ -18,6 +19,12 @@ class PracticeQuestion(UUIDPrimaryKeyMixin, CreatedAtMixin, Base):
 
     __tablename__ = "practice_questions"
 
+    user_id: Mapped[str] = mapped_column(
+        String(36),
+        ForeignKey("users.id", ondelete="CASCADE"),
+        nullable=False,
+        index=True,
+    )
     material_id: Mapped[str] = mapped_column(
         String(36),
         ForeignKey("study_materials.id", ondelete="CASCADE"),
@@ -56,6 +63,10 @@ class PracticeQuestion(UUIDPrimaryKeyMixin, CreatedAtMixin, Base):
     source_reference: Mapped[str | None] = mapped_column(String(255), nullable=True)
     page_number: Mapped[int | None] = mapped_column(Integer, nullable=True)
 
+    user: Mapped["User"] = relationship(
+        "User",
+        back_populates="practice_questions",
+    )
     material: Mapped["StudyMaterial"] = relationship(
         "StudyMaterial",
         back_populates="practice_questions",
@@ -85,6 +96,12 @@ class PracticeAttempt(UUIDPrimaryKeyMixin, CreatedAtMixin, Base):
 
     __tablename__ = "practice_attempts"
 
+    user_id: Mapped[str] = mapped_column(
+        String(36),
+        ForeignKey("users.id", ondelete="CASCADE"),
+        nullable=False,
+        index=True,
+    )
     question_id: Mapped[str] = mapped_column(
         String(36),
         ForeignKey("practice_questions.id", ondelete="CASCADE"),
@@ -117,6 +134,10 @@ class PracticeAttempt(UUIDPrimaryKeyMixin, CreatedAtMixin, Base):
     page_number: Mapped[int | None] = mapped_column(Integer, nullable=True)
     language: Mapped[str] = mapped_column(String(10), nullable=False, default="en")
 
+    user: Mapped["User"] = relationship(
+        "User",
+        back_populates="practice_attempts",
+    )
     question: Mapped["PracticeQuestion"] = relationship(
         "PracticeQuestion",
         back_populates="attempts",

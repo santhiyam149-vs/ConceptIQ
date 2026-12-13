@@ -5,6 +5,7 @@ from app.models.material import MaterialChunk, StudyMaterial
 from app.models.practice import PracticeAttempt, PracticeQuestion
 from app.models.revision import Revision
 from app.models.topic import Subtopic, Topic
+from app.models.user import User
 
 __all__ = [
     "AskConversation",
@@ -16,4 +17,5 @@ __all__ = [
     "StudyMaterial",
     "Subtopic",
     "Topic",
+    "User",
 ]
