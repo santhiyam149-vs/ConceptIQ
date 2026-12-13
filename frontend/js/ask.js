@@ -37,9 +37,286 @@ document.addEventListener('DOMContentLoaded', async () => {
   const starterPromptsEl = document.getElementById('ask-starter-prompts');
   const form = document.getElementById('ask-notes-form');
   const questionInput = document.getElementById('ask-question-input');
+  const micBtn = document.getElementById('ask-mic-btn');
+  const voiceStatusEl = document.getElementById('ask-voice-status');
   const materialError = document.getElementById('ask-material-error');
   const questionError = document.getElementById('ask-question-error');
   const submitBtn = document.getElementById('ask-submit-btn');
+
+  const VOICE_UI = {
+    en: {
+      micAriaIdle: 'Speak your question',
+      micAriaStop: 'Stop listening',
+      micAriaUnsupported: 'Voice input unavailable in this browser',
+      listening: (langLabel) => `Listening (${langLabel})… Speak clearly, or click stop when done.`,
+      processing: 'Converting speech to text…',
+      completed: 'Voice text added. You can review or edit it before clicking Ask.',
+      stoppedEmpty: 'No speech detected. Please try speaking again.',
+      errDenied: 'Microphone permission was denied. Please allow microphone access or type your question.',
+      errNoSpeech: 'No speech was detected. Please try speaking again.',
+      errNoMic: 'No microphone was found on your device.',
+      errNetwork: 'Voice recognition encountered a network error. Please try again.',
+      errUnsupported: 'Voice input is not supported in this browser. Try Chrome or Edge, or type your question.',
+      errGeneric: 'Could not recognize speech right now. Please try again or type your question.'
+    },
+    hi: {
+      micAriaIdle: 'बोलकर प्रश्न दर्ज करें',
+      micAriaStop: 'सुनना बंद करें',
+      micAriaUnsupported: 'इस ब्राउज़र में वॉइस इनपुट उपलब्ध नहीं है',
+      listening: (langLabel) => `सुन रहा है (${langLabel})… स्पष्ट बोलें, या समाप्त होने पर स्टॉप दबाएं।`,
+      processing: 'आवाज़ को टेक्स्ट में बदला जा रहा है…',
+      completed: 'आपका बोला गया प्रश्न जुड़ गया है। पूछने से पहले आप इसे संपादित कर सकते हैं।',
+      stoppedEmpty: 'कोई आवाज़ नहीं सुनाई दी। कृपया फिर से बोलें।',
+      errDenied: 'माइक्रोफ़ोन की अनुमति अस्वीकार कर दी गई है। कृपया अनुमति दें या प्रश्न टाइप करें।',
+      errNoSpeech: 'कोई आवाज़ नहीं मिली। कृपया फिर से बोलें।',
+      errNoMic: 'आपके डिवाइस पर माइक्रोफ़ोन नहीं मिला।',
+      errNetwork: 'वॉइस पहचान में नेटवर्क त्रुटि हुई। कृपया पुनः प्रयास करें।',
+      errUnsupported: 'इस ब्राउज़र में वॉइस इनपुट समर्थित नहीं है। कृपया Chrome/Edge का उपयोग करें या प्रश्न टाइप करें।',
+      errGeneric: 'अभी आवाज़ पहचानने में समस्या हुई। कृपया पुनः प्रयास करें या टाइप करें।'
+    }
+  };
+
+  function getVoiceCopy() {
+    const appLang = API.getPreferredLanguage() === 'hi' ? 'hi' : 'en';
+    return VOICE_UI[appLang] || VOICE_UI.en;
+  }
+
+  function getSpeechLocale() {
+    return languageSelect && languageSelect.value === 'hi' ? 'hi-IN' : 'en-IN';
+  }
+
+  function getContentLangDisplayName() {
+    const isHiContent = languageSelect && languageSelect.value === 'hi';
+    return isHiContent ? t('lang_hi') : t('lang_en');
+  }
+
+  let recognition = null;
+  let voiceState = 'idle'; // 'idle' | 'listening' | 'processing' | 'unsupported' | 'error'
+  let voiceStatusKey = '';
+  let voiceStatusKind = '';
+  let voiceBaseText = '';
+  let voiceLatestTranscript = '';
+  let userStoppedVoice = false;
+
+  const SpeechRecognitionCtor = window.SpeechRecognition || window.webkitSpeechRecognition || null;
+
+  function renderVoiceUI() {
+    if (!micBtn || !voiceStatusEl) return;
+    const copy = getVoiceCopy();
+    const micIcon = micBtn.querySelector('.ask-mic-icon');
+    const stopIcon = micBtn.querySelector('.ask-stop-icon');
+
+    const isListening = voiceState === 'listening';
+    const isProcessing = voiceState === 'processing';
+    const isUnsupported = !SpeechRecognitionCtor || voiceState === 'unsupported';
+
+    micBtn.classList.toggle('is-listening', isListening);
+    micBtn.classList.toggle('is-processing', isProcessing);
+    micBtn.classList.toggle('is-unsupported', isUnsupported);
+    micBtn.setAttribute('aria-pressed', String(isListening));
+
+    const label = isUnsupported
+      ? copy.micAriaUnsupported
+      : (isListening ? copy.micAriaStop : copy.micAriaIdle);
+    micBtn.setAttribute('aria-label', label);
+    micBtn.setAttribute('title', label);
+
+    if (micIcon) micIcon.classList.toggle('hidden', isListening);
+    if (stopIcon) stopIcon.classList.toggle('hidden', !isListening);
+
+    if (!voiceStatusKey) {
+      voiceStatusEl.textContent = '';
+      voiceStatusEl.className = 'ask-voice-status hidden';
+      return;
+    }
+
+    const msg = voiceStatusKey === 'listening'
+      ? copy.listening(getContentLangDisplayName())
+      : (copy[voiceStatusKey] || '');
+    voiceStatusEl.textContent = msg;
+    voiceStatusEl.className = `ask-voice-status ${voiceStatusKind ? `is-${voiceStatusKind}` : ''}`.trim();
+  }
+
+  function combineVoiceText(baseText, spokenText) {
+    const cleanSpoken = String(spokenText || '').trim();
+    if (!cleanSpoken) return String(baseText || '');
+    const cleanBase = String(baseText || '').replace(/\s+$/u, '');
+    if (!cleanBase) return cleanSpoken;
+    return `${cleanBase} ${cleanSpoken}`;
+  }
+
+  function teardownRecognitionHandlers(instance) {
+    if (!instance) return;
+    instance.onresult = null;
+    instance.onerror = null;
+    instance.onend = null;
+  }
+
+  function cancelVoiceSession() {
+    userStoppedVoice = true;
+    voiceStatusKey = '';
+    voiceStatusKind = '';
+    voiceLatestTranscript = '';
+    if (recognition) {
+      teardownRecognitionHandlers(recognition);
+      try {
+        recognition.stop();
+      } catch (_) {
+        // Ignore stop errors
+      }
+      recognition = null;
+    }
+    voiceState = SpeechRecognitionCtor ? 'idle' : 'unsupported';
+    renderVoiceUI();
+  }
+
+  function stopVoiceRecognition() {
+    if (!recognition || voiceState !== 'listening') return;
+    userStoppedVoice = true;
+    voiceState = 'processing';
+    voiceStatusKey = 'processing';
+    voiceStatusKind = 'processing';
+    renderVoiceUI();
+    try {
+      recognition.stop();
+    } catch (_) {
+      voiceState = 'idle';
+      if (voiceLatestTranscript.trim()) {
+        questionInput.value = combineVoiceText(voiceBaseText, voiceLatestTranscript);
+        voiceStatusKey = 'completed';
+        voiceStatusKind = 'success';
+      } else {
+        voiceStatusKey = 'stoppedEmpty';
+        voiceStatusKind = 'error';
+      }
+      renderVoiceUI();
+    }
+  }
+
+  function startVoiceRecognition() {
+    if (!SpeechRecognitionCtor) {
+      voiceState = 'unsupported';
+      voiceStatusKey = 'errUnsupported';
+      voiceStatusKind = 'error';
+      renderVoiceUI();
+      return;
+    }
+
+    if (voiceState === 'listening') {
+      stopVoiceRecognition();
+      return;
+    }
+    if (voiceState === 'processing') return;
+
+    teardownRecognitionHandlers(recognition);
+    try {
+      recognition = new SpeechRecognitionCtor();
+    } catch (_) {
+      voiceState = 'error';
+      voiceStatusKey = 'errUnsupported';
+      voiceStatusKind = 'error';
+      renderVoiceUI();
+      return;
+    }
+
+    recognition.lang = getSpeechLocale();
+    recognition.interimResults = true;
+    recognition.continuous = true;
+    recognition.maxAlternatives = 1;
+
+    voiceBaseText = questionInput.value || '';
+    voiceLatestTranscript = '';
+    userStoppedVoice = false;
+    questionError.classList.add('hidden');
+
+    voiceState = 'listening';
+    voiceStatusKey = 'listening';
+    voiceStatusKind = 'listening';
+    renderVoiceUI();
+
+    recognition.onresult = (event) => {
+      if (!event || !event.results) return;
+      const parts = [];
+      for (let i = 0; i < event.results.length; i += 1) {
+        const resItem = event.results[i];
+        const transcript = resItem && resItem[0] && resItem[0].transcript ? String(resItem[0].transcript).trim() : '';
+        if (transcript) parts.push(transcript);
+      }
+      const joined = parts.join(' ').trim();
+      if (joined) {
+        voiceLatestTranscript = joined;
+        questionInput.value = combineVoiceText(voiceBaseText, joined);
+        questionError.classList.add('hidden');
+      }
+    };
+
+    recognition.onerror = (event) => {
+      const code = String((event && event.error) || '').toLowerCase();
+      if (code === 'aborted' && userStoppedVoice) return;
+
+      teardownRecognitionHandlers(recognition);
+      recognition = null;
+      voiceState = 'error';
+      if (voiceLatestTranscript.trim()) {
+        questionInput.value = combineVoiceText(voiceBaseText, voiceLatestTranscript);
+      } else {
+        questionInput.value = voiceBaseText;
+      }
+
+      if (code === 'not-allowed' || code === 'service-not-allowed') {
+        voiceStatusKey = 'errDenied';
+      } else if (code === 'no-speech') {
+        voiceStatusKey = 'errNoSpeech';
+      } else if (code === 'audio-capture') {
+        voiceStatusKey = 'errNoMic';
+      } else if (code === 'network') {
+        voiceStatusKey = 'errNetwork';
+      } else {
+        voiceStatusKey = 'errGeneric';
+      }
+      voiceStatusKind = 'error';
+      renderVoiceUI();
+    };
+
+    recognition.onend = () => {
+      const hadError = voiceState === 'error';
+      teardownRecognitionHandlers(recognition);
+      recognition = null;
+      if (hadError) return;
+
+      voiceState = 'idle';
+      if (voiceLatestTranscript.trim()) {
+        questionInput.value = combineVoiceText(voiceBaseText, voiceLatestTranscript);
+        voiceStatusKey = 'completed';
+        voiceStatusKind = 'success';
+        questionInput.focus();
+      } else {
+        questionInput.value = voiceBaseText;
+        voiceStatusKey = 'stoppedEmpty';
+        voiceStatusKind = 'error';
+      }
+      renderVoiceUI();
+    };
+
+    try {
+      recognition.start();
+    } catch (_) {
+      teardownRecognitionHandlers(recognition);
+      recognition = null;
+      voiceState = 'error';
+      voiceStatusKey = 'errGeneric';
+      voiceStatusKind = 'error';
+      renderVoiceUI();
+    }
+  }
+
+  if (micBtn) {
+    if (!SpeechRecognitionCtor) {
+      voiceState = 'unsupported';
+    }
+    renderVoiceUI();
+    micBtn.addEventListener('click', startVoiceRecognition);
+  }
 
   const practiceShortcut = document.getElementById('ask-practice-shortcut');
   const conceptMapLink = document.getElementById('ask-concept-map-link');
@@ -205,6 +482,96 @@ document.addEventListener('DOMContentLoaded', async () => {
     }
   }
 
+  function formatInlineMarkdown(text) {
+    const escaped = escapeHtml(text || '');
+    return escaped
+      .replace(/\*\*([^*]+)\*\*/g, '<strong>$1</strong>')
+      .replace(/`([^`]+)`/g, '<code>$1</code>');
+  }
+
+  function isIllustrativeHeading(text) {
+    const clean = String(text || '').toLowerCase();
+    return clean.includes('illustrative example')
+      || clean.includes('helpful analogy')
+      || clean.includes('not from your notes')
+      || clean.includes('not in your notes')
+      || clean.includes('व्यावहारिक उदाहरण')
+      || clean.includes('सहायक उपमा')
+      || clean.includes('नोट्स से अलग');
+  }
+
+  function formatAnswerHtml(rawText) {
+    const lines = String(rawText || '').replace(/\r\n?/g, '\n').split('\n');
+    const chunks = [];
+    let listType = null; // 'ul' | 'ol'
+    let listItems = [];
+    let inIllustrativeBox = false;
+
+    function flushList() {
+      if (!listType || !listItems.length) return;
+      const tag = listType;
+      chunks.push(`<${tag} class="ask-answer-list">${listItems.join('')}</${tag}>`);
+      listType = null;
+      listItems = [];
+    }
+
+    function closeIllustrativeBox() {
+      if (!inIllustrativeBox) return;
+      flushList();
+      chunks.push('</div>');
+      inIllustrativeBox = false;
+    }
+
+    for (const rawLine of lines) {
+      const trimmed = rawLine.trim();
+      if (!trimmed) {
+        flushList();
+        continue;
+      }
+
+      const mdHeadingMatch = trimmed.match(/^#{1,4}\s+(.+)$/);
+      const boldHeadingMatch = !mdHeadingMatch && trimmed.match(/^\*\*([^*]{2,90})\*\*:?\s*$/);
+      if (mdHeadingMatch || boldHeadingMatch) {
+        flushList();
+        const headingText = (mdHeadingMatch ? mdHeadingMatch[1] : boldHeadingMatch[1]).replace(/:$/, '').trim();
+        closeIllustrativeBox();
+        if (isIllustrativeHeading(headingText)) {
+          chunks.push('<div class="ask-illustrative-box">');
+          inIllustrativeBox = true;
+        }
+        chunks.push(`<h4 class="ask-answer-heading">${formatInlineMarkdown(headingText)}</h4>`);
+        continue;
+      }
+
+      const olMatch = trimmed.match(/^\d+[.)]\s+(.+)$/);
+      if (olMatch) {
+        if (listType && listType !== 'ol') flushList();
+        listType = 'ol';
+        listItems.push(`<li>${formatInlineMarkdown(olMatch[1])}</li>`);
+        continue;
+      }
+
+      const ulMatch = trimmed.match(/^[-*•]\s+(.+)$/);
+      if (ulMatch) {
+        if (listType && listType !== 'ul') flushList();
+        listType = 'ul';
+        listItems.push(`<li>${formatInlineMarkdown(ulMatch[1])}</li>`);
+        continue;
+      }
+
+      flushList();
+      if (!inIllustrativeBox && /^\*\*(?:illustrative example|helpful analogy|व्यावहारिक उदाहरण|सहायक उपमा)/i.test(trimmed)) {
+        chunks.push('<div class="ask-illustrative-box">');
+        inIllustrativeBox = true;
+      }
+      chunks.push(`<p class="ask-answer-para">${formatInlineMarkdown(trimmed)}</p>`);
+    }
+
+    flushList();
+    closeIllustrativeBox();
+    return `<div class="ask-answer-body text-sm">${chunks.join('') || `<p class="ask-answer-para">${formatInlineMarkdown(rawText || '')}</p>`}</div>`;
+  }
+
   function renderStarterPrompts() {
     if (!starterPromptsEl) return;
     if (currentTurns.length > 0) {
@@ -315,15 +682,14 @@ document.addEventListener('DOMContentLoaded', async () => {
       return `
         <div class="chat-msg-user">${escapeHtml(turn.question)}</div>
         <div class="chat-msg-assistant">
-          <div style="display:flex; justify-content:space-between; align-items:center; gap:8px; flex-wrap:wrap; margin-bottom:8px;">
-            <div style="display:flex; gap:6px; flex-wrap:wrap; align-items:center;">
-              <span class="badge badge-green">${escapeHtml(t('ask_grounded_badge'))}</span>
-              ${turn.topicName ? `<span class="badge badge-neutral">${escapeHtml(turn.topicName)}</span>` : ''}
+          <div class="ask-turn-header">
+            <div class="ask-turn-badges">
+              <span class="badge badge-green">${escapeHtml(t('ask_grounded_badge'))}</span>${turn.topicName ? ` <span class="ask-turn-sep" aria-hidden="true">•</span> <span class="badge badge-neutral ask-topic-badge">${escapeHtml(turn.topicName)}</span>` : ''}
             </div>
             <span class="text-xs muted">${escapeHtml(turn.language === 'hi' ? t('lang_hi') : t('lang_en'))}</span>
           </div>
 
-          <p class="text-sm" style="white-space:pre-line; line-height:1.6;">${escapeHtml(turn.answer || '')}</p>
+          ${formatAnswerHtml(turn.answer || '')}
 
           ${citations.length ? `
             <div style="margin-top:12px;">
@@ -505,6 +871,7 @@ document.addEventListener('DOMContentLoaded', async () => {
         loadTopicsForMaterial(selectedMaterialId);
       }
       renderThread();
+      renderVoiceUI();
     }
   });
   if (!authUser) return;
@@ -512,6 +879,11 @@ document.addEventListener('DOMContentLoaded', async () => {
 
   languageSelect.addEventListener('change', () => {
     setContentLang(languageSelect.value);
+    if (voiceState === 'listening') {
+      stopVoiceRecognition();
+    } else {
+      renderVoiceUI();
+    }
     if (selectedMaterialId) {
       loadTopicsForMaterial(selectedMaterialId);
     }
@@ -542,6 +914,7 @@ document.addEventListener('DOMContentLoaded', async () => {
   });
 
   clearThreadBtn.addEventListener('click', () => {
+    cancelVoiceSession();
     if (window.sessionStorage) {
       if (activeConversationId) {
         sessionStorage.removeItem(getThreadStorageKey(selectedMaterialId, activeConversationId));
@@ -559,6 +932,7 @@ document.addEventListener('DOMContentLoaded', async () => {
 
   form.addEventListener('submit', async (e) => {
     e.preventDefault();
+    cancelVoiceSession();
     materialError.classList.add('hidden');
     questionError.classList.add('hidden');
 
@@ -672,6 +1046,9 @@ document.addEventListener('DOMContentLoaded', async () => {
 
     questionInput.value = '';
     contextNoteEl.textContent = '';
+    voiceStatusKey = '';
+    voiceStatusKind = '';
+    renderVoiceUI();
     renderThread();
   });
 

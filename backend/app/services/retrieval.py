@@ -21,6 +21,7 @@ from sqlalchemy.orm import Session, selectinload
 from app.models.material import MaterialChunk, StudyMaterial
 from app.models.topic import Topic
 from app.services.gemini_client import GeminiServiceError, generate_structured_json
+from app.services.material_extraction import normalize_stored_chunk_text, normalize_text
 
 MIN_BM25_SCORE = 0.1
 MIN_MULTI_TERM_MATCHES = 2
@@ -58,12 +59,17 @@ QUERY_FRAMING_WORDS = frozenset(
         "explain", "define", "describe", "summarize", "summarise", "list", "tell",
         "give", "state", "meaning", "definition", "overview", "details", "detail",
         "summary", "notes", "work", "works", "happen", "happens", "occur", "occurs",
-        "mean", "means", "about", "simple", "simply", "word", "words", "own",
-        "main", "key", "idea", "ideas", "important", "point", "points", "please",
-        "brief", "briefly", "short", "elaborate", "clarify", "many", "much",
-        "example", "examples", "understand", "helping", "help",
-        "समझाएं", "समझाइए", "बताएं", "बताइए", "परिभाषा", "संक्षेप", "सरल",
-        "शब्दों", "मुख्य", "बिंदु", "सारांश", "उदाहरण", "विस्तार",
+        "mean", "means", "about", "simple", "simply", "simpler", "easy", "easier",
+        "word", "words", "own", "plain", "beginner", "beginners", "layman",
+        "term", "terms", "main", "key", "idea", "ideas", "important", "point", "points",
+        "please", "brief", "briefly", "short", "elaborate", "clarify", "many", "much",
+        "example", "examples", "analogy", "analogies", "step", "steps", "sequence",
+        "again", "another", "rephrase", "everyday", "practical", "relatable", "make",
+        "understand", "helping", "help",
+        "समझाएं", "समझाइए", "बताएं", "बताइए", "परिभाषा", "संक्षेप", "सरल", "सरलता",
+        "आसान", "सहज", "आम", "भाषा", "शब्दों", "मुख्य", "बिंदु", "सारांश", "उदाहरण",
+        "व्यावहारिक", "दैनिक", "रोजमर्रा", "रोज़मर्रा", "चरण", "कदम", "क्रम", "फिर",
+        "दोबारा", "दुबारा", "दूसरा", "दूसरी", "अन्य", "बनाएं", "शुरुआती", "विस्तार",
     }
 )
 
@@ -158,7 +164,8 @@ def _normalize_token(token: str) -> str:
 
 def tokenize_text(text: str, *, is_query: bool = False) -> list[str]:
     """Tokenize English and Hindi text, filtering stopwords (and query framing words)."""
-    raw_tokens = [m.group(0).casefold() for m in TOKEN_PATTERN.finditer(text)]
+    normalized_input = normalize_text(text)
+    raw_tokens = [m.group(0).casefold() for m in TOKEN_PATTERN.finditer(normalized_input)]
     base_tokens = [_normalize_token(tok) for tok in raw_tokens if tok not in ALL_STOPWORDS]
     if not base_tokens:
         base_tokens = [_normalize_token(tok) for tok in raw_tokens]
@@ -188,6 +195,8 @@ def _has_sufficient_evidence(
 def _scope_chunks_to_topic(
     chunks: list[MaterialChunk],
     topic: Topic,
+    *,
+    material: StudyMaterial | None = None,
 ) -> list[MaterialChunk]:
     """Restrict candidate chunks strictly to the requested topic's verified provenance."""
     # 1. PDF materials with verified page bounds: strictly restrict to those pages (no fallback).
@@ -225,7 +234,10 @@ def _scope_chunks_to_topic(
     if not topic_token_set:
         return []
 
-    chunk_token_lists = [tokenize_text(c.content) for c in chunks]
+    chunk_token_lists = [
+        tokenize_text(normalize_stored_chunk_text(c.content, material=material))
+        for c in chunks
+    ]
     non_empty = [(c, toks) for c, toks in zip(chunks, chunk_token_lists) if toks]
     if not non_empty:
         return []
@@ -342,7 +354,7 @@ def _sample_representative_chunks(
             page_number=chunk.page_number,
             score=1.0,
             matched_terms=[],
-            content=chunk.content,
+            content=normalize_stored_chunk_text(chunk.content, material=material),
         )
         for chunk in selected
     ]
@@ -425,7 +437,7 @@ def _score_bm25_candidates(
                 page_number=chunk.page_number,
                 score=round(numeric_score, 4),
                 matched_terms=matched_terms,
-                content=chunk.content,
+                content=normalize_stored_chunk_text(chunk.content, material=material),
             )
         )
     return scored_passages
@@ -457,6 +469,7 @@ def search_material_chunks(
 
     candidate_chunks = sorted(material.chunks, key=lambda c: c.chunk_index)
 
+    topic: Topic | None = None
     if topic_id:
         topic = db.scalar(
             select(Topic)
@@ -472,7 +485,7 @@ def search_material_chunks(
                 404,
                 "Selected topic was not found for this study material.",
             )
-        candidate_chunks = _scope_chunks_to_topic(candidate_chunks, topic)
+        candidate_chunks = _scope_chunks_to_topic(candidate_chunks, topic, material=material)
 
     if not candidate_chunks:
         return RetrievalResult(
@@ -504,6 +517,23 @@ def search_material_chunks(
 
     query_tokens = tokenize_text(clean_query, is_query=True)
     has_only_framing_tokens = bool(query_tokens) and all(tok in QUERY_FRAMING_WORDS for tok in query_tokens)
+    if topic is not None and has_only_framing_tokens and not conversation_context:
+        sampled_topic = _sample_representative_chunks(
+            candidate_chunks,
+            material=material,
+            limit=max(1, top_k),
+        )
+        if sampled_topic:
+            return RetrievalResult(
+                material_id=material_id,
+                topic_id=topic_id,
+                query=clean_query,
+                has_evidence=True,
+                grounded=True,
+                message=None,
+                results=sampled_topic,
+            )
+
     if not query_tokens and not (allow_semantic_expansion and conversation_context):
         return RetrievalResult(
             material_id=material_id,
@@ -515,7 +545,10 @@ def search_material_chunks(
             results=[],
         )
 
-    corpus_tokens = [tokenize_text(chunk.content) for chunk in candidate_chunks]
+    corpus_tokens = [
+        tokenize_text(normalize_stored_chunk_text(chunk.content, material=material))
+        for chunk in candidate_chunks
+    ]
     non_empty_docs = [(chunk, toks) for chunk, toks in zip(candidate_chunks, corpus_tokens) if toks]
     if not non_empty_docs:
         return RetrievalResult(

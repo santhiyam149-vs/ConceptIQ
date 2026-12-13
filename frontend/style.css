@@ -854,6 +854,10 @@ button { cursor: pointer; }
   padding-right: 4px;
 }
 
+.chat-thread:empty {
+  display: none;
+}
+
 .chat-msg-user {
   align-self: flex-end;
   max-width: 85%;
@@ -871,6 +875,194 @@ button { cursor: pointer; }
   border: 1px solid var(--border);
   padding: 15px 17px;
   border-radius: 14px 14px 14px 4px;
+}
+
+.ask-turn-header {
+  display: flex;
+  justify-content: space-between;
+  align-items: center;
+  gap: 10px;
+  flex-wrap: wrap;
+  margin-bottom: 10px;
+  padding-bottom: 8px;
+  border-bottom: 1px solid var(--border);
+}
+
+.ask-turn-badges {
+  display: flex;
+  align-items: center;
+  flex-wrap: wrap;
+  gap: 8px;
+  min-width: 0;
+}
+
+.ask-turn-sep {
+  color: var(--text-secondary);
+  font-size: 12px;
+  line-height: 1;
+}
+
+.ask-topic-badge {
+  background: var(--surface);
+  border-color: var(--border-strong);
+  color: var(--text);
+  white-space: normal;
+}
+
+.ask-answer-body {
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+  line-height: 1.62;
+  color: var(--text);
+}
+
+.ask-answer-para {
+  margin: 0;
+}
+
+.ask-answer-heading {
+  margin: 4px 0 0;
+  font-size: 13.5px;
+  font-weight: 700;
+  color: var(--green-dark);
+}
+
+.ask-answer-list {
+  margin: 0;
+  padding-left: 20px;
+  display: grid;
+  gap: 5px;
+}
+
+.ask-answer-body code {
+  background: var(--surface);
+  border: 1px solid var(--border);
+  border-radius: 5px;
+  padding: 1px 5px;
+  font-size: 0.9em;
+}
+
+.ask-illustrative-box {
+  margin-top: 2px;
+  padding: 10px 13px;
+  border-radius: 10px;
+  border: 1px solid var(--orange-border);
+  background: var(--orange-light);
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+}
+
+.ask-illustrative-box .ask-answer-heading {
+  margin-top: 0;
+  color: #9A3412;
+}
+
+.ask-input-row {
+  display: flex;
+  align-items: stretch;
+  gap: 10px;
+}
+
+.ask-input-row .textarea {
+  flex: 1 1 auto;
+  min-width: 0;
+}
+
+.ask-mic-btn {
+  flex: 0 0 auto;
+  width: 48px;
+  min-height: 48px;
+  border-radius: 12px;
+  border: 1px solid var(--green-border);
+  background: var(--green-light);
+  color: var(--green-dark);
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  align-self: flex-start;
+  transition: background 0.16s ease, border-color 0.16s ease, box-shadow 0.16s ease, transform 0.12s ease;
+}
+
+.ask-mic-btn:hover:not(:disabled) {
+  background: #DCFCE7;
+  border-color: var(--green);
+}
+
+.ask-mic-btn:focus-visible {
+  outline: 2px solid var(--green);
+  outline-offset: 2px;
+}
+
+.ask-mic-btn.is-listening {
+  background: var(--orange-light);
+  border-color: var(--orange);
+  color: #9A3412;
+  animation: askMicPulse 1.3s ease-in-out infinite;
+}
+
+.ask-mic-btn.is-processing {
+  background: var(--bg);
+  border-color: var(--border);
+  color: var(--muted);
+}
+
+.ask-mic-btn.is-unsupported {
+  background: var(--bg);
+  border-color: var(--border);
+  color: var(--muted);
+  opacity: 0.78;
+}
+
+@keyframes askMicPulse {
+  0%, 100% { box-shadow: 0 0 0 0 rgba(234, 88, 12, 0.35); }
+  50% { box-shadow: 0 0 0 6px rgba(234, 88, 12, 0); }
+}
+
+.ask-voice-status {
+  margin-top: 6px;
+  font-size: 12.5px;
+  font-weight: 500;
+  padding: 6px 10px;
+  border-radius: 8px;
+  display: inline-flex;
+  align-items: center;
+  gap: 7px;
+  max-width: 100%;
+}
+
+.ask-voice-status.is-listening {
+  background: var(--orange-light);
+  border: 1px solid var(--orange-border);
+  color: #9A3412;
+}
+
+.ask-voice-status.is-listening::before {
+  content: '';
+  width: 8px;
+  height: 8px;
+  border-radius: 50%;
+  background: var(--orange);
+  flex-shrink: 0;
+}
+
+.ask-voice-status.is-processing {
+  background: var(--bg);
+  border: 1px solid var(--border);
+  color: var(--text);
+}
+
+.ask-voice-status.is-success {
+  background: var(--green-light);
+  border: 1px solid var(--green-border);
+  color: var(--green-dark);
+}
+
+.ask-voice-status.is-error {
+  background: var(--red-light);
+  border: 1px solid var(--red-border);
+  color: var(--red-dark);
 }
 
 .citation-quote {
@@ -2414,6 +2606,8 @@ button { cursor: pointer; }
   .quiz-review-item,
   .hist-activity-card,
   .citation-quote { overflow-wrap: anywhere; }
+  .ask-input-row { gap: 8px; }
+  .ask-mic-btn { width: 44px; min-height: 44px; }
   table { display: block; max-width: 100%; overflow-x: auto; }
 }
 

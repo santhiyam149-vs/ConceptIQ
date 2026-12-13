@@ -17,6 +17,7 @@ from app.models.material import MaterialChunk, StudyMaterial
 from app.models.quiz import QuizAttempt, QuizQuestion, QuizSet
 from app.models.topic import Topic
 from app.services.gemini_client import generate_structured_json
+from app.services.material_extraction import normalize_stored_chunk_text
 from app.services.question_generation import is_duplicate_question
 from app.services.retrieval import _scope_chunks_to_topic
 from app.services.topic_extraction import (
@@ -258,7 +259,7 @@ def _build_quiz_context(
     is_pdf = material.source_type == "pdf" and material.page_count is not None
 
     for ch in ordered_chunks:
-        text = (ch.content or "").strip()
+        text = normalize_stored_chunk_text(ch.content or "", material=material)
         if not text:
             continue
         topic_list = chunk_to_topics.get(ch.id) or []

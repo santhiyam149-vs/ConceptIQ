@@ -14,6 +14,7 @@ from sqlalchemy.orm import Session, selectinload
 from app.models.material import MaterialChunk, StudyMaterial
 from app.models.topic import Subtopic, Topic, TopicExtractionBatch
 from app.services.gemini_client import GeminiServiceError, generate_structured_json
+from app.services.material_extraction import normalize_stored_chunk_text
 
 MIN_MATERIAL_CHARS = 50
 MIN_MATERIAL_WORDS = 10
@@ -277,7 +278,7 @@ def plan_chunk_batches(
     segments: list[_BatchSegment] = []
 
     for chunk in chunks:
-        raw_text = (chunk.content or "").strip()
+        raw_text = normalize_stored_chunk_text(chunk.content or "", material=material)
         if not raw_text:
             continue
         if is_pdf and chunk.page_number is not None:

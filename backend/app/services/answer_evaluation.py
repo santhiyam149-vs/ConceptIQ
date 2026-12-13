@@ -10,6 +10,7 @@ from sqlalchemy.orm import Session, joinedload
 from app.models.material import MaterialChunk, StudyMaterial
 from app.models.practice import PracticeAttempt, PracticeQuestion
 from app.services.gemini_client import generate_structured_json
+from app.services.material_extraction import normalize_stored_chunk_text, normalize_text
 from app.services.progress_tracking import recalculate_topic_progress
 from app.services.retrieval import search_material_chunks
 from app.services.revision_scheduler import schedule_revision_for_topic
@@ -69,25 +70,40 @@ class AnswerEvaluationResult:
     evidence_chunk_ids: list[str]
 
 
-def _normalize_for_quote_match(text: str) -> str:
-    """Normalize punctuation, case, and whitespace for strict quote verification."""
-    cleaned = re.sub(r"[^\w\u0900-\u097F\s]", " ", text.casefold())
+def _normalize_for_quote_match(
+    text: str,
+    *,
+    material: StudyMaterial | None = None,
+) -> str:
+    """Normalize ligatures, PDF-verified CID glyphs, punctuation, case, and whitespace for quote matching."""
+    repaired = (
+        normalize_stored_chunk_text(text, material=material)
+        if material is not None
+        else normalize_text(text)
+    )
+    cleaned = re.sub(r"[^\w\u0900-\u097F\s]", " ", repaired.casefold())
     return " ".join(cleaned.split())
 
 
 def verify_supporting_quote(
     raw_quote: str | None,
     verified_chunks: list[MaterialChunk],
+    *,
+    material: StudyMaterial | None = None,
 ) -> str | None:
     """Verify that supporting_quote actually appears in one of the verified source chunks."""
     if not raw_quote or not verified_chunks:
         return None
 
-    cleaned = raw_quote.strip().strip("\"'“”‘’`").strip()
+    cleaned = normalize_text(raw_quote.strip().strip("\"'“”‘’`").strip())
     if not cleaned:
         return None
 
-    norm_chunks = [_normalize_for_quote_match(chunk.content) for chunk in verified_chunks]
+    effective_material = material or getattr(verified_chunks[0], "material", None)
+    norm_chunks = [
+        _normalize_for_quote_match(chunk.content, material=effective_material)
+        for chunk in verified_chunks
+    ]
 
     # Support optional ellipsis segments only when every multi-word segment matches in order.
     if "..." in cleaned or "…" in cleaned:
@@ -205,7 +221,7 @@ def _build_evaluation_context(
     parts: list[str] = []
     total_chars = 0
     for chunk in chunks:
-        text = chunk.content.strip()
+        text = normalize_stored_chunk_text(chunk.content, material=material)
         if not text:
             continue
         if material.source_type == "pdf" and chunk.page_number is not None:
@@ -329,7 +345,7 @@ def evaluate_practice_answer(
     )
 
     verified_chunks = verify_evaluation_evidence(evaluated.evidence_chunk_ids, chunks_by_id)
-    verified_quote = verify_supporting_quote(evaluated.supporting_quote, verified_chunks)
+    verified_quote = verify_supporting_quote(evaluated.supporting_quote, verified_chunks, material=material)
 
     clamped_score = round(max(0.0, min(100.0, float(evaluated.score))), 2)
     is_correct = clamped_score >= PASSING_SCORE_THRESHOLD

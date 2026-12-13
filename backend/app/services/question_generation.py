@@ -11,6 +11,7 @@ from app.models.material import MaterialChunk, StudyMaterial
 from app.models.practice import PracticeAttempt, PracticeQuestion
 from app.models.topic import Topic
 from app.services.gemini_client import generate_structured_json
+from app.services.material_extraction import normalize_stored_chunk_text
 from app.services.retrieval import _scope_chunks_to_topic, tokenize_text
 from app.services.topic_extraction import (
     MAX_CONTEXT_CHARS,
@@ -238,7 +239,7 @@ def _build_question_context(
     parts: list[str] = []
     total_chars = 0
     for chunk in chunks:
-        text = chunk.content.strip()
+        text = normalize_stored_chunk_text(chunk.content or "", material=material)
         if not text:
             continue
         if material.source_type == "pdf" and chunk.page_number is not None:
