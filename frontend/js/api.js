@@ -70,7 +70,7 @@
       const keysToDelete = [];
       for (let i = 0; i < global.sessionStorage.length; i += 1) {
         const key = global.sessionStorage.key(i);
-        if (key && (key.startsWith('conceptiq_ask_') || key.startsWith('conceptiq_quiz_') || key === 'conceptiq_practice_session')) {
+        if (key && (key.startsWith('conceptiq_ask_') || key.startsWith('conceptiq_quiz_') || key.startsWith('conceptiq_practice_'))) {
           keysToDelete.push(key);
         }
       }

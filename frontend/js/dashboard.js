@@ -23,6 +23,7 @@ document.addEventListener('DOMContentLoaded', async () => {
   let state = {
     hasBackend: false,
     dashOk: false,
+    matOk: false,
     topicsOk: false,
     revsOk: false,
     dashData: {},
@@ -31,6 +32,15 @@ document.addEventListener('DOMContentLoaded', async () => {
     revisions: [],
     materialTitleById: new Map()
   };
+
+  function renderUnavailableBanner(targetEl) {
+    if (!targetEl) return;
+    targetEl.innerHTML = `
+      <div class="status-banner status-banner-error" role="alert" style="margin-bottom:0;">
+        <div><strong>${escapeHtml(t('err_service_unavailable'))}</strong> — ${escapeHtml(t('err_check_back'))}</div>
+      </div>
+    `;
+  }
 
   let authReady = false;
   const authUser = await initShell({
@@ -100,12 +110,13 @@ document.addEventListener('DOMContentLoaded', async () => {
     const topicItems = dashTopics.length ? dashTopics : state.topics;
 
     if (!topicItems.length) {
-      const msg = state.hasBackend
-        ? t('dash_no_topics')
-        : t('dash_no_topics_sub');
+      if (!state.hasBackend || (!state.dashOk && !state.topicsOk)) {
+        renderUnavailableBanner(continueEl);
+        return;
+      }
       continueEl.innerHTML = `
         <div class="dash-empty-compact">
-          <span class="text-sm muted">${escapeHtml(msg)}</span>
+          <span class="text-sm muted">${escapeHtml(t('dash_no_topics'))}</span>
           <div style="display:flex; gap:12px;">
             <a href="topics.html" class="text-xs" style="color:var(--green); font-weight:700;">${escapeHtml(t('dash_concept_map_link'))}</a>
             <a href="upload.html" class="text-xs" style="color:var(--green); font-weight:700;">${escapeHtml(t('dash_open_library'))}</a>
@@ -172,12 +183,14 @@ document.addEventListener('DOMContentLoaded', async () => {
     if (activeFocusTab === 'revision') {
       const dueRevs = getDueRevisionsList();
       if (!dueRevs.length) {
-        const msg = state.hasBackend
-          ? t('dash_no_revs_due')
-          : t('dash_revs_will_appear');
+        const revsAvailable = Array.isArray(state.dashData.revision_reminders) || state.revsOk;
+        if (!state.hasBackend || !revsAvailable) {
+          renderUnavailableBanner(focusBodyEl);
+          return;
+        }
         focusBodyEl.innerHTML = `
           <div class="dash-empty-compact">
-            <span class="text-sm muted">${escapeHtml(msg)}</span>
+            <span class="text-sm muted">${escapeHtml(t('dash_no_revs_due'))}</span>
             <a href="revision.html" class="text-xs" style="color:var(--green); font-weight:700;">${escapeHtml(t('dash_rev_planner_link'))}</a>
           </div>
         `;
@@ -219,12 +232,14 @@ document.addEventListener('DOMContentLoaded', async () => {
 
     const weakTopics = getWeakTopicsList();
     if (!weakTopics.length) {
-      const msg = state.hasBackend
-        ? t('dash_no_weak')
-        : t('dash_weak_will_appear');
+      const weakAvailable = Array.isArray(state.dashData.weak_topics) || state.topicsOk;
+      if (!state.hasBackend || !weakAvailable) {
+        renderUnavailableBanner(focusBodyEl);
+        return;
+      }
       focusBodyEl.innerHTML = `
         <div class="dash-empty-compact">
-          <span class="text-sm muted">${escapeHtml(msg)}</span>
+          <span class="text-sm muted">${escapeHtml(t('dash_no_weak'))}</span>
           <a href="topics.html" class="text-xs" style="color:var(--green); font-weight:700;">${escapeHtml(t('dash_concept_map_link'))}</a>
         </div>
       `;
@@ -267,12 +282,14 @@ document.addEventListener('DOMContentLoaded', async () => {
       : [...state.materials].sort((a, b) => new Date(b.created_at || 0) - new Date(a.created_at || 0));
 
     if (!recents.length) {
-      const msg = state.hasBackend
-        ? t('dash_no_mats')
-        : t('dash_mats_will_appear');
+      const matsAvailable = (state.dashOk && Array.isArray(state.dashData.recent_materials)) || state.matOk;
+      if (!state.hasBackend || !matsAvailable) {
+        renderUnavailableBanner(recentMaterialsEl);
+        return;
+      }
       recentMaterialsEl.innerHTML = `
         <div class="dash-empty-compact">
-          <span class="text-sm muted">${escapeHtml(msg)}</span>
+          <span class="text-sm muted">${escapeHtml(t('dash_no_mats'))}</span>
           <a href="upload.html" class="text-xs" style="color:var(--green); font-weight:700;">${escapeHtml(t('dash_open_library'))}</a>
         </div>
       `;
@@ -364,6 +381,7 @@ document.addEventListener('DOMContentLoaded', async () => {
     state = {
       hasBackend: dashRes.ok || matRes.ok || topRes.ok || revRes.ok,
       dashOk: dashRes.ok,
+      matOk: matRes.ok,
       topicsOk: topRes.ok,
       revsOk: revRes.ok,
       dashData: dashRes.ok && dashRes.data ? dashRes.data : {},

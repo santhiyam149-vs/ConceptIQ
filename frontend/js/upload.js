@@ -52,8 +52,68 @@ document.addEventListener('DOMContentLoaded', async () => {
   let selectedFile = null;
   let allMaterials = [];
   let backendAvailable = false;
+  let bannerState = null;
 
-  function setMode(mode) {
+  function renderFeedbackBanner() {
+    if (!feedbackBanner) return;
+    if (!bannerState) {
+      feedbackBanner.innerHTML = '';
+      return;
+    }
+
+    if (bannerState.kind === 'upload_error') {
+      feedbackBanner.innerHTML = `
+        <div class="status-banner status-banner-error" role="alert">
+          <div>${bannerState.networkError
+            ? escapeHtml(t('err_service_unavailable'))
+            : escapeHtml(bannerState.error || t('up_toast_fail'))}</div>
+        </div>
+      `;
+      return;
+    }
+
+    const matId = bannerState.materialId ? String(bannerState.materialId) : '';
+    const matParam = matId ? `?materialId=${encodeURIComponent(matId)}` : '';
+
+    if (bannerState.kind === 'extract_success') {
+      feedbackBanner.innerHTML = `
+        <div class="status-banner status-banner-success" role="status">
+          <div style="display:flex; justify-content:space-between; align-items:center; gap:12px; flex-wrap:wrap;">
+            <div>${t('up_added_banner_html')}</div>
+            <div style="display:flex; gap:8px; flex-wrap:wrap;">
+              <a href="topics.html${matParam}" class="btn btn-primary btn-sm" data-banner-mat="${escapeHtml(matId)}"><span aria-hidden="true">🧠</span> ${escapeHtml(t('nav_topics'))}</a>
+              <a href="quiz.html${matParam}" class="btn btn-secondary btn-sm" data-banner-mat="${escapeHtml(matId)}"><span aria-hidden="true">✍️</span> ${escapeHtml(t('nav_quiz'))}</a>
+            </div>
+          </div>
+        </div>
+      `;
+    } else if (bannerState.kind === 'extract_partial') {
+      const reason = bannerState.networkError
+        ? t('err_service_unavailable')
+        : (bannerState.error || '');
+      feedbackBanner.innerHTML = `
+        <div class="status-banner" role="status" style="background:var(--orange-light); border:1px solid var(--orange-border); color:#9A3412;">
+          <div style="display:flex; justify-content:space-between; align-items:center; gap:12px; flex-wrap:wrap;">
+            <div>
+              <strong>${escapeHtml(t('up_added_partial_prefix'))}</strong>
+              ${reason ? `<span>${escapeHtml(reason)}</span> ` : ''}
+              <span>${escapeHtml(t('up_added_partial_suffix'))}</span>
+            </div>
+            <a href="topics.html${matParam}" class="btn btn-secondary btn-sm" data-banner-mat="${escapeHtml(matId)}">${escapeHtml(t('up_open_concept_map'))}</a>
+          </div>
+        </div>
+      `;
+    }
+
+    feedbackBanner.querySelectorAll('[data-banner-mat]').forEach((link) => {
+      link.addEventListener('click', () => {
+        const targetId = link.getAttribute('data-banner-mat');
+        if (targetId) API.setSelectedMaterialId(targetId);
+      });
+    });
+  }
+
+  function setMode(mode, options = {}) {
     currentMode = mode === 'text' ? 'text' : 'pdf';
     const isPdf = currentMode === 'pdf';
 
@@ -70,7 +130,9 @@ document.addEventListener('DOMContentLoaded', async () => {
 
     submitBtn.classList.toggle('btn-primary', isPdf);
     submitBtn.classList.toggle('btn-orange', !isPdf);
-    clearErrors();
+    if (!options.preserveFeedback) {
+      clearErrors();
+    }
   }
 
   function clearErrors() {
@@ -78,7 +140,8 @@ document.addEventListener('DOMContentLoaded', async () => {
       el.textContent = '';
       el.classList.add('hidden');
     });
-    feedbackBanner.innerHTML = '';
+    bannerState = null;
+    renderFeedbackBanner();
   }
 
   function setSelectedFile(file) {
@@ -281,13 +344,12 @@ document.addEventListener('DOMContentLoaded', async () => {
       stopProcessingProgress(progressTimer, false);
       submitBtn.disabled = false;
       submitBtn.textContent = t('up_process_btn');
-      feedbackBanner.innerHTML = `
-        <div class="status-banner status-banner-error" role="alert">
-          <div>${res.networkError
-            ? escapeHtml(t('err_service_unavailable'))
-            : escapeHtml(res.error || t('up_toast_fail'))}</div>
-        </div>
-      `;
+      bannerState = {
+        kind: 'upload_error',
+        networkError: Boolean(res.networkError),
+        error: res.error || ''
+      };
+      renderFeedbackBanner();
       showToast(t('up_toast_fail'), 'error');
       return;
     }
@@ -318,31 +380,17 @@ document.addEventListener('DOMContentLoaded', async () => {
     charCountEl.textContent = `0 ${t('up_chars')}`;
 
     if (extractRes.ok) {
-      feedbackBanner.innerHTML = `
-        <div class="status-banner status-banner-success" role="status">
-          <div>${t('up_added_banner_html')}</div>
-        </div>
-      `;
+      bannerState = { kind: 'extract_success', materialId };
+      renderFeedbackBanner();
       showToast(t('up_toast_added'), 'success');
     } else {
-      const reason = extractRes.networkError
-        ? t('err_service_unavailable')
-        : (extractRes.error || '');
-      const mapHref = materialId
-        ? `topics.html?materialId=${encodeURIComponent(materialId)}`
-        : 'topics.html';
-      feedbackBanner.innerHTML = `
-        <div class="status-banner" role="status" style="background:var(--orange-light); border:1px solid var(--orange-border); color:#9A3412;">
-          <div style="display:flex; justify-content:space-between; align-items:center; gap:12px; flex-wrap:wrap;">
-            <div>
-              <strong>${escapeHtml(t('up_added_partial_prefix'))}</strong>
-              ${reason ? `<span>${escapeHtml(reason)}</span> ` : ''}
-              <span>${escapeHtml(t('up_added_partial_suffix'))}</span>
-            </div>
-            <a href="${mapHref}" class="btn btn-secondary btn-sm">${escapeHtml(t('up_open_concept_map'))}</a>
-          </div>
-        </div>
-      `;
+      bannerState = {
+        kind: 'extract_partial',
+        materialId,
+        networkError: Boolean(extractRes.networkError),
+        error: extractRes.error || ''
+      };
+      renderFeedbackBanner();
       showToast(t('up_toast_partial'), 'info');
     }
 
@@ -547,8 +595,9 @@ document.addEventListener('DOMContentLoaded', async () => {
   const authUser = await initShell({
     onLanguageChange: () => {
       if (!authReady) return;
-      setMode(currentMode);
+      setMode(currentMode, { preserveFeedback: true });
       charCountEl.textContent = `${notesTextarea.value.trim().length} ${t('up_chars')}`;
+      renderFeedbackBanner();
       renderMaterials();
     }
   });

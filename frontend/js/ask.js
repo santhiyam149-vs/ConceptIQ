@@ -170,6 +170,18 @@ document.addEventListener('DOMContentLoaded', async () => {
     renderVoiceUI();
   }
 
+  const ASK_DRAFT_KEY = 'conceptiq_ask_draft';
+
+  function syncAskDraft(value) {
+    if (!window.sessionStorage) return;
+    try {
+      if (value) sessionStorage.setItem(ASK_DRAFT_KEY, String(value));
+      else sessionStorage.removeItem(ASK_DRAFT_KEY);
+    } catch (_) {
+      // Ignore storage errors
+    }
+  }
+
   function stopVoiceRecognition() {
     if (!recognition || voiceState !== 'listening') return;
     userStoppedVoice = true;
@@ -189,6 +201,7 @@ document.addEventListener('DOMContentLoaded', async () => {
         voiceStatusKey = 'stoppedEmpty';
         voiceStatusKind = 'error';
       }
+      syncAskDraft(questionInput.value);
       renderVoiceUI();
     }
   }
@@ -246,6 +259,7 @@ document.addEventListener('DOMContentLoaded', async () => {
       if (joined) {
         voiceLatestTranscript = joined;
         questionInput.value = combineVoiceText(voiceBaseText, joined);
+        syncAskDraft(questionInput.value);
         questionError.classList.add('hidden');
       }
     };
@@ -262,6 +276,7 @@ document.addEventListener('DOMContentLoaded', async () => {
       } else {
         questionInput.value = voiceBaseText;
       }
+      syncAskDraft(questionInput.value);
 
       if (code === 'not-allowed' || code === 'service-not-allowed') {
         voiceStatusKey = 'errDenied';
@@ -295,6 +310,7 @@ document.addEventListener('DOMContentLoaded', async () => {
         voiceStatusKey = 'stoppedEmpty';
         voiceStatusKind = 'error';
       }
+      syncAskDraft(questionInput.value);
       renderVoiceUI();
     };
 
@@ -411,7 +427,16 @@ document.addEventListener('DOMContentLoaded', async () => {
     : getContentLang();
   if (languageSelect) languageSelect.value = initialContentLang;
 
-  if (initialQuery) questionInput.value = initialQuery;
+  if (initialQuery) {
+    questionInput.value = initialQuery;
+  } else if (window.sessionStorage) {
+    try {
+      const savedDraft = sessionStorage.getItem(ASK_DRAFT_KEY);
+      if (savedDraft) questionInput.value = savedDraft;
+    } catch (_) {
+      // Ignore storage errors
+    }
+  }
 
   let currentTurns = [];
   const cachedThread = loadStoredThread(selectedMaterialId, activeConversationId);
@@ -593,6 +618,7 @@ document.addEventListener('DOMContentLoaded', async () => {
     starterPromptsEl.querySelectorAll('.starter-prompt-chip').forEach((chip) => {
       chip.addEventListener('click', () => {
         questionInput.value = chip.getAttribute('data-prompt') || '';
+        syncAskDraft(questionInput.value);
         questionError.classList.add('hidden');
         questionInput.focus();
       });
@@ -725,6 +751,7 @@ document.addEventListener('DOMContentLoaded', async () => {
         const item = currentTurns[idx];
         if (item && item.question) {
           questionInput.value = item.question;
+          syncAskDraft(questionInput.value);
           questionInput.focus();
         }
       });
@@ -891,6 +918,7 @@ document.addEventListener('DOMContentLoaded', async () => {
   });
 
   materialSelect.addEventListener('change', () => {
+    cancelVoiceSession();
     selectedMaterialId = materialSelect.value;
     selectedTopicId = '';
     materialError.classList.add('hidden');
@@ -912,6 +940,12 @@ document.addEventListener('DOMContentLoaded', async () => {
     selectedTopicId = topicSelect.value;
     syncNavigationAndUrl();
   });
+
+  if (questionInput) {
+    questionInput.addEventListener('input', () => {
+      syncAskDraft(questionInput.value);
+    });
+  }
 
   clearThreadBtn.addEventListener('click', () => {
     cancelVoiceSession();
@@ -1045,6 +1079,7 @@ document.addEventListener('DOMContentLoaded', async () => {
     }
 
     questionInput.value = '';
+    syncAskDraft('');
     contextNoteEl.textContent = '';
     voiceStatusKey = '';
     voiceStatusKind = '';

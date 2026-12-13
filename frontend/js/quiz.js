@@ -116,7 +116,82 @@ document.addEventListener('DOMContentLoaded', async () => {
   const quizStageCardEl = document.getElementById('quiz-stage-card');
   const quizHistoryListEl = document.getElementById('quiz-history-list');
 
-  const topbarConceptMapLink = document.getElementById('topbar-concept-map-link');
+  const QUIZ_DRAFT_PREFIX = 'conceptiq_quiz_draft_';
+  const QA_DRAFT_PREFIX = 'conceptiq_practice_draft_';
+
+  function saveQuizDraft(quizSetId, answersMap, currentIndex) {
+    if (!quizSetId || !window.sessionStorage) return;
+    try {
+      const answersObj = {};
+      if (answersMap && typeof answersMap.forEach === 'function') {
+        answersMap.forEach((optIdx, qid) => {
+          answersObj[String(qid)] = Number(optIdx);
+        });
+      }
+      sessionStorage.setItem(`${QUIZ_DRAFT_PREFIX}${quizSetId}`, JSON.stringify({
+        currentIndex: Number(currentIndex) || 0,
+        answers: answersObj
+      }));
+    } catch (_) {
+      // Ignore storage errors
+    }
+  }
+
+  function loadQuizDraft(quizSetId) {
+    const answers = new Map();
+    let currentIndex = 0;
+    if (!quizSetId || !window.sessionStorage) return { answers, currentIndex };
+    try {
+      const raw = sessionStorage.getItem(`${QUIZ_DRAFT_PREFIX}${quizSetId}`);
+      if (!raw) return { answers, currentIndex };
+      const parsed = JSON.parse(raw);
+      if (parsed && parsed.answers && typeof parsed.answers === 'object') {
+        Object.entries(parsed.answers).forEach(([qid, optIdx]) => {
+          if (Number.isInteger(Number(optIdx))) {
+            answers.set(String(qid), Number(optIdx));
+          }
+        });
+      }
+      if (parsed && Number.isInteger(Number(parsed.currentIndex))) {
+        currentIndex = Math.max(0, Number(parsed.currentIndex));
+      }
+    } catch (_) {
+      // Ignore parse errors
+    }
+    return { answers, currentIndex };
+  }
+
+  function clearQuizDraft(quizSetId) {
+    if (!quizSetId || !window.sessionStorage) return;
+    try {
+      sessionStorage.removeItem(`${QUIZ_DRAFT_PREFIX}${quizSetId}`);
+    } catch (_) {
+      // Ignore storage errors
+    }
+  }
+
+  function saveQaAnswerDraft(questionId, text) {
+    if (!questionId || !window.sessionStorage) return;
+    try {
+      if (text) {
+        sessionStorage.setItem(`${QA_DRAFT_PREFIX}${questionId}`, String(text));
+      } else {
+        sessionStorage.removeItem(`${QA_DRAFT_PREFIX}${questionId}`);
+      }
+    } catch (_) {
+      // Ignore storage errors
+    }
+  }
+
+  function loadQaAnswerDraft(questionId) {
+    if (!questionId || !window.sessionStorage) return '';
+    try {
+      return sessionStorage.getItem(`${QA_DRAFT_PREFIX}${questionId}`) || '';
+    } catch (_) {
+      return '';
+    }
+  }
+
   const pageConceptMapLink = document.getElementById('practice-concept-map-link');
 
   const metaBadgesEl = document.getElementById('question-meta-badges');
@@ -200,7 +275,6 @@ document.addEventListener('DOMContentLoaded', async () => {
     const matId = overrideMaterialId !== undefined ? overrideMaterialId : materialSelect.value;
     const topId = overrideTopicId !== undefined ? overrideTopicId : topicSelect.value;
     const url = buildConceptMapUrl(matId, topId);
-    if (topbarConceptMapLink) topbarConceptMapLink.href = url;
     if (pageConceptMapLink) {
       pageConceptMapLink.href = url;
       pageConceptMapLink.textContent = topId ? t('prac_back_topic') : t('prac_back_map');
@@ -506,6 +580,8 @@ document.addEventListener('DOMContentLoaded', async () => {
       <h2 style="font-size:19px; line-height:1.4;">${escapeHtml(q.prompt || q.question || '')}</h2>
     `;
 
+    const restoredDraft = (!entry.userAnswer && !entry.feedback && q && q.id) ? loadQaAnswerDraft(q.id) : '';
+    if (restoredDraft) entry.userAnswer = restoredDraft;
     answerInput.value = entry.userAnswer || '';
     answerError.classList.add('hidden');
     submitAnswerBtn.disabled = false;
@@ -880,6 +956,7 @@ document.addEventListener('DOMContentLoaded', async () => {
       btn.addEventListener('click', () => {
         quizValidationErr = '';
         quizCurrentIndex = Number(btn.getAttribute('data-quiz-jump'));
+        saveQuizDraft(qs.id, quizAnswersByQid, quizCurrentIndex);
         renderActiveQuizRunner();
       });
     });
@@ -888,6 +965,7 @@ document.addEventListener('DOMContentLoaded', async () => {
       btn.addEventListener('click', () => {
         quizValidationErr = '';
         quizAnswersByQid.set(currentQ.id, Number(btn.getAttribute('data-quiz-opt')));
+        saveQuizDraft(qs.id, quizAnswersByQid, quizCurrentIndex);
         renderActiveQuizRunner();
       });
     });
@@ -900,6 +978,7 @@ document.addEventListener('DOMContentLoaded', async () => {
       prevBtn.addEventListener('click', () => {
         if (quizCurrentIndex > 0) {
           quizCurrentIndex -= 1;
+          saveQuizDraft(qs.id, quizAnswersByQid, quizCurrentIndex);
           renderActiveQuizRunner();
         }
       });
@@ -908,6 +987,7 @@ document.addEventListener('DOMContentLoaded', async () => {
       nextBtn.addEventListener('click', () => {
         if (quizCurrentIndex < questions.length - 1) {
           quizCurrentIndex += 1;
+          saveQuizDraft(qs.id, quizAnswersByQid, quizCurrentIndex);
           renderActiveQuizRunner();
         }
       });
@@ -1113,8 +1193,9 @@ document.addEventListener('DOMContentLoaded', async () => {
     }
     activeQuizResult = null;
     activeQuizSet = res.data;
-    quizCurrentIndex = 0;
-    quizAnswersByQid = new Map();
+    const restoredQuizDraft = loadQuizDraft(activeQuizSet.id);
+    quizAnswersByQid = restoredQuizDraft.answers;
+    quizCurrentIndex = restoredQuizDraft.currentIndex;
     quizValidationErr = '';
     renderQuizHistory();
     renderQuizStage();
@@ -1181,6 +1262,7 @@ document.addEventListener('DOMContentLoaded', async () => {
     }
 
     try { localStorage.setItem('conceptiq_last_activity_at', String(Date.now())); } catch (_) {}
+    clearQuizDraft(activeQuizSet.id);
     activeQuizSet = null;
     activeQuizResult = res.data;
     await loadQuizSummary(res.data.material_id);
@@ -1317,9 +1399,22 @@ document.addEventListener('DOMContentLoaded', async () => {
 
     entry.userAnswer = answer;
     entry.feedback = res.data;
+    saveQaAnswerDraft(entry.question.id, '');
     selectSessionEntry(activeSessionIndex);
     showToast(t('prac_toast_eval'), 'success');
   });
+
+  if (answerInput) {
+    answerInput.addEventListener('input', () => {
+      if (activeSessionIndex >= 0 && sessionEntries[activeSessionIndex]) {
+        const cur = sessionEntries[activeSessionIndex];
+        cur.userAnswer = answerInput.value;
+        if (cur.question && cur.question.id && !cur.feedback) {
+          saveQaAnswerDraft(cur.question.id, answerInput.value);
+        }
+      }
+    });
+  }
 
   modeCardEls.forEach((card) => {
     card.addEventListener('click', (e) => {
