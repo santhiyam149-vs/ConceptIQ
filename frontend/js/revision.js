@@ -39,9 +39,31 @@ document.addEventListener('DOMContentLoaded', async () => {
   const matchingDatesEl = document.getElementById('rev-matching-dates');
   const selectedDateListEl = document.getElementById('selected-date-list');
 
+  const toggleSchedulerBtn = document.getElementById('rev-toggle-scheduler-btn');
+  const schedulerCard = document.getElementById('rev-scheduler-card');
+  const closeSchedulerBtn = document.getElementById('rev-close-scheduler-btn');
+  const createCancelBtn = document.getElementById('rev-create-cancel-btn');
+  const createForm = document.getElementById('rev-create-form');
+  const createMatSelect = document.getElementById('rev-create-material');
+  const createScopeSelect = document.getElementById('rev-create-scope');
+  const noTopicsGuideEl = document.getElementById('rev-no-topics-guide');
+  const openTopicsLinkEl = document.getElementById('rev-open-topics-link');
+  const sectionSelectorsEl = document.getElementById('rev-section-selectors');
+  const topicWrapEl = document.getElementById('rev-topic-wrap');
+  const createTopicSelect = document.getElementById('rev-create-topic');
+  const subtopicWrapEl = document.getElementById('rev-subtopic-wrap');
+  const createSubtopicSelect = document.getElementById('rev-create-subtopic');
+  const createDateInput = document.getElementById('rev-create-date-input');
+  const addDateBtn = document.getElementById('rev-add-date-btn');
+  const dateChipsEl = document.getElementById('rev-date-chips');
+  const createPrioritySelect = document.getElementById('rev-create-priority');
+  const createReasonInput = document.getElementById('rev-create-reason');
+  const createSubmitBtn = document.getElementById('rev-create-submit-btn');
+
   const params = new URLSearchParams(window.location.search);
   const urlStatus = (params.get('status') || 'all').toLowerCase();
   const validStatuses = ['all', 'due_today', 'scheduled', 'overdue', 'completed'];
+  const CELL_STATUS_PRIORITY = { overdue: 0, due_today: 1, scheduled: 2, completed: 3 };
 
   const today = new Date();
   const todayKey = toDateKey(today);
@@ -52,8 +74,15 @@ document.addEventListener('DOMContentLoaded', async () => {
   let activeMaterialId = params.get('materialId') || 'all';
   let activeStatusFilter = validStatuses.includes(urlStatus) ? urlStatus : 'all';
   let revisions = [];
+  let materialsList = [];
+  const topicsByMatLang = new Map();
+  let currentSchedulerTopics = [];
+  let scheduledDatesDraft = [];
   let revisionsUnavailable = false;
   let openRescheduleId = null;
+  let openAddDateId = null;
+  let cardAddDatesDraft = [];
+  let cardAddErrorMsg = '';
   let confirmationNotice = null;
 
   let authReady = false;
@@ -106,6 +135,27 @@ document.addEventListener('DOMContentLoaded', async () => {
     if (dateKey < todayKey) return 'overdue';
     if (dateKey === todayKey) return 'due_today';
     return 'scheduled';
+  }
+
+  function resolveRevisionScope(rev) {
+    const raw = String(rev.target_scope || '').toLowerCase();
+    if (raw === 'material' || raw === 'topic' || raw === 'subtopic') return raw;
+    if (rev.subtopic_id) return 'subtopic';
+    if (rev.topic_id) return 'topic';
+    return 'material';
+  }
+
+  function hasActiveSameTargetOnDate(baseRev, dateKey) {
+    const baseScope = resolveRevisionScope(baseRev);
+    return revisions.some((other) => {
+      if (getEffectiveStatus(other) === 'completed') return false;
+      if (getRevisionDateKey(other) !== dateKey) return false;
+      if (String(other.material_id || '') !== String(baseRev.material_id || '')) return false;
+      if (resolveRevisionScope(other) !== baseScope) return false;
+      if (String(other.topic_id || '') !== String(baseRev.topic_id || '')) return false;
+      if (String(other.subtopic_id || '') !== String(baseRev.subtopic_id || '')) return false;
+      return true;
+    });
   }
 
   function statusVisual(status) {
@@ -250,10 +300,19 @@ document.addEventListener('DOMContentLoaded', async () => {
       const isToday = key === todayKey;
       const isSelected = key === selectedDateKey;
 
+      let primaryCellStatus = '';
+      if (dayItems.length) {
+        primaryCellStatus = dayItems
+          .map((item) => getEffectiveStatus(item))
+          .sort((a, b) => (CELL_STATUS_PRIORITY[a] ?? 9) - (CELL_STATUS_PRIORITY[b] ?? 9))[0];
+      }
+
       const maxDots = 4;
       const dotsHtml = dayItems.slice(0, maxDots).map((rev) => {
         const vis = statusVisual(getEffectiveStatus(rev));
-        return `<span class="cal-dot ${vis.dotCls}" title="${escapeHtml(rev.topic_name)} (${vis.label})"></span>`;
+        const matPrefix = rev.material_title ? `${rev.material_title} — ` : '';
+        const pageSuffix = rev.source_pages ? ` (${rev.source_pages})` : '';
+        return `<span class="cal-dot ${vis.dotCls}" title="${escapeHtml(`${matPrefix}${rev.topic_name}${pageSuffix} · ${vis.label}`)}"></span>`;
       }).join('');
       const extraHtml = dayItems.length > maxDots
         ? `<span class="cal-dot-more">+${dayItems.length - maxDots}</span>`
@@ -261,13 +320,15 @@ document.addEventListener('DOMContentLoaded', async () => {
 
       const classes = [
         'cal-day',
+        primaryCellStatus ? `cal-status-${primaryCellStatus}` : '',
         outside ? 'is-outside' : '',
         isToday ? 'is-today' : '',
         isSelected ? 'is-selected' : ''
       ].filter(Boolean).join(' ');
 
+      const statusTextForAria = primaryCellStatus ? `, ${statusVisual(primaryCellStatus).label}` : '';
       html += `
-        <button type="button" class="${classes}" data-cal-date="${key}" aria-label="${formatDisplayDate(key)}${dayItems.length ? `, ${dayItems.length} revisions` : ''}" aria-pressed="${isSelected}">
+        <button type="button" class="${classes}" data-cal-date="${key}" aria-label="${formatDisplayDate(key)}${dayItems.length ? `, ${dayItems.length} ${dayItems.length === 1 ? t('rev_rev_single') : t('rev_rev_plural')}${statusTextForAria}` : ''}" aria-pressed="${isSelected}">
           <span class="cal-day-num">${cellDate.getDate()}</span>
           <span class="cal-dots">${dotsHtml}${extraHtml}</span>
         </button>
@@ -386,8 +447,12 @@ document.addEventListener('DOMContentLoaded', async () => {
           <span class="icon-box icon-box-green">📅</span>
           <h4>${escapeHtml(t('rev_none_date'))}</h4>
           <p>${escapeHtml(t('rev_none_date_sub'))}</p>
+          ${materialsList.length ? `<button type="button" class="btn btn-primary btn-sm rev-open-sched-empty" style="margin-top:8px;">${escapeHtml(t('rev_sched_btn'))}</button>` : ''}
         </div>
       `;
+      selectedDateListEl.querySelectorAll('.rev-open-sched-empty').forEach((b) => {
+        b.addEventListener('click', () => setSchedulerOpen(true));
+      });
       return;
     }
 
@@ -423,6 +488,7 @@ document.addEventListener('DOMContentLoaded', async () => {
           const scoreText = typeof rev.last_score === 'number' ? `${Math.round(rev.last_score)}%` : t('label_not_scored_yet');
           const dateVal = getRevisionDateKey(rev) || todayKey;
           const isRescheduling = openRescheduleId === revId;
+          const isAddingDates = openAddDateId === revId;
 
           const quizHref = buildUrl('quiz.html', {
             materialId: rev.material_id || '',
@@ -431,15 +497,29 @@ document.addEventListener('DOMContentLoaded', async () => {
             autostart: '1'
           });
 
+          const sourceBadgeLabel = rev.source === 'manual' ? t('rev_source_manual') : t('rev_source_auto');
+          const scopeLabel = rev.target_scope === 'subtopic'
+            ? t('rev_scope_opt_subtopic')
+            : (rev.target_scope === 'material'
+              ? (rev.source_pages ? t('rev_scope_entire_pdf') : t('rev_scope_entire_mat'))
+              : t('rev_scope_opt_topic'));
+          const pagesDisplay = rev.source_pages
+            ? `${String(rev.source_pages).includes('–') || String(rev.source_pages).includes('-') ? t('rev_scope_pages') : t('rev_scope_page')} ${rev.source_pages}`
+            : '';
+
           return `
             <article class="card" style="padding:15px 16px; box-shadow:none; background:var(--bg);">
               <div style="display:flex; justify-content:space-between; align-items:flex-start; gap:8px; margin-bottom:8px;">
-                <h3 style="font-size:15px;">${escapeHtml(rev.topic_name)}</h3>
+                <div>
+                  <h3 style="font-size:15px;">${escapeHtml(rev.topic_name)}</h3>
+                  <span class="text-xs muted">${escapeHtml(scopeLabel)} · ${escapeHtml(sourceBadgeLabel)}</span>
+                </div>
                 <span class="badge ${vis.badgeCls}">${escapeHtml(vis.label)}</span>
               </div>
 
               <div style="display:grid; gap:4px; margin-bottom:12px;" class="text-xs muted">
                 <div>${escapeHtml(t('rev_study_doc'))} <strong>${escapeHtml(rev.material_title || t('label_study_material'))}</strong></div>
+                ${pagesDisplay ? `<div>${escapeHtml(t('rev_pages_lbl'))} <strong>${escapeHtml(pagesDisplay)}</strong></div>` : ''}
                 <div>${escapeHtml(t('rev_sched_date'))} <strong>${formatDisplayDate(getRevisionDateKey(rev))}</strong></div>
                 <div>${escapeHtml(t('rev_last_perf'))} <strong>${escapeHtml(scoreText)}</strong></div>
                 ${rev.reason ? `<div>${escapeHtml(t('rev_reason_lbl'))} <strong>${escapeHtml(rev.reason)}</strong></div>` : ''}
@@ -447,11 +527,42 @@ document.addEventListener('DOMContentLoaded', async () => {
 
               <div style="display:flex; gap:8px; flex-wrap:wrap; align-items:center;">
                 <a href="${quizHref}" class="btn btn-primary btn-sm rev-now-link" data-mat-id="${escapeHtml(rev.material_id || '')}" data-topic-id="${escapeHtml(rev.topic_id || '')}">${escapeHtml(t('rev_revise_now'))}</a>
+                <button type="button" class="btn btn-orange-soft btn-sm" data-add-date-toggle="${escapeHtml(revId)}" aria-expanded="${isAddingDates}">${isAddingDates ? escapeHtml(t('btn_cancel')) : escapeHtml(t('rev_add_another_date_btn'))}</button>
                 ${isCompleted
                   ? `<span class="badge badge-rev-completed">${escapeHtml(t('rev_reviewed'))}</span>`
                   : `<button type="button" class="btn btn-soft btn-sm" data-complete-rev="${escapeHtml(revId)}">${escapeHtml(t('rev_mark_completed'))}</button>`}
                 <button type="button" class="btn btn-secondary btn-sm" data-reschedule-toggle="${escapeHtml(revId)}">${isRescheduling ? escapeHtml(t('btn_cancel')) : escapeHtml(t('rev_reschedule'))}</button>
+                <button type="button" class="btn btn-secondary btn-sm" data-delete-rev="${escapeHtml(revId)}">${escapeHtml(t('rev_delete_btn'))}</button>
               </div>
+
+              ${isAddingDates ? `
+                <form class="rev-card-add-form" data-card-add-form="${escapeHtml(revId)}" style="margin-top:12px; padding-top:12px; border-top:1px solid var(--border); display:grid; gap:10px;">
+                  <div class="text-xs muted">
+                    <strong>${escapeHtml(t('rev_card_add_title'))}</strong>
+                    ${escapeHtml(rev.material_title || t('label_study_material'))} • ${escapeHtml(rev.topic_name)}${pagesDisplay ? ` (${escapeHtml(pagesDisplay)})` : ''}
+                  </div>
+                  <div class="rev-date-picker-row">
+                    <label class="sr-only" for="card-add-date-${escapeHtml(revId)}">${escapeHtml(t('rev_sched_dates_lbl'))}</label>
+                    <input id="card-add-date-${escapeHtml(revId)}" type="date" class="input" style="flex:1; min-width:150px; padding:7px 10px;">
+                    <button type="button" class="btn btn-secondary btn-sm" data-card-add-chip="${escapeHtml(revId)}">${escapeHtml(t('rev_sched_add_date'))}</button>
+                  </div>
+                  ${cardAddDatesDraft.length ? `
+                    <div class="rev-date-chips">
+                      ${[...cardAddDatesDraft].sort().map((dKey) => `
+                        <span class="rev-date-chip">
+                          <span>${formatDisplayDate(dKey)}</span>
+                          <button type="button" class="rev-date-chip-remove" data-card-remove-chip="${escapeHtml(dKey)}" aria-label="Remove ${escapeHtml(dKey)}">×</button>
+                        </span>
+                      `).join('')}
+                    </div>
+                  ` : ''}
+                  ${cardAddErrorMsg ? `<div class="form-error">${escapeHtml(cardAddErrorMsg)}</div>` : ''}
+                  <div style="display:flex; gap:8px; flex-wrap:wrap; align-items:center;">
+                    <button type="submit" class="btn btn-primary btn-sm">${escapeHtml(t('rev_card_save_dates'))}</button>
+                    <button type="button" class="btn btn-secondary btn-sm" data-add-date-toggle="${escapeHtml(revId)}">${escapeHtml(t('btn_cancel'))}</button>
+                  </div>
+                </form>
+              ` : ''}
 
               ${isRescheduling ? `
                 <form class="rev-reschedule-form" data-reschedule-form="${escapeHtml(revId)}" style="margin-top:12px; padding-top:12px; border-top:1px solid var(--border); display:flex; gap:8px; flex-wrap:wrap; align-items:center;">
@@ -479,9 +590,82 @@ document.addEventListener('DOMContentLoaded', async () => {
       btn.addEventListener('click', () => handleCompleteRevision(btn.getAttribute('data-complete-rev'), btn));
     });
 
+    selectedDateListEl.querySelectorAll('[data-delete-rev]').forEach((btn) => {
+      btn.addEventListener('click', () => handleDeleteRevision(btn.getAttribute('data-delete-rev'), btn));
+    });
+
+    selectedDateListEl.querySelectorAll('[data-add-date-toggle]').forEach((btn) => {
+      btn.addEventListener('click', () => {
+        const id = btn.getAttribute('data-add-date-toggle');
+        if (openAddDateId === id) {
+          openAddDateId = null;
+          cardAddDatesDraft = [];
+          cardAddErrorMsg = '';
+        } else {
+          openAddDateId = id;
+          openRescheduleId = null;
+          cardAddDatesDraft = [];
+          cardAddErrorMsg = '';
+        }
+        renderSelectedDatePanel();
+      });
+    });
+
+    selectedDateListEl.querySelectorAll('[data-card-add-chip]').forEach((btn) => {
+      btn.addEventListener('click', () => {
+        const id = btn.getAttribute('data-card-add-chip');
+        const target = revisions.find((r) => String(r.id) === String(id));
+        const inputEl = document.getElementById(`card-add-date-${id}`);
+        const val = inputEl ? String(inputEl.value || '').trim() : '';
+        if (!target) return;
+        if (!val) {
+          cardAddErrorMsg = t('rev_err_pick_date');
+          renderSelectedDatePanel();
+          return;
+        }
+        if (cardAddDatesDraft.includes(val)) {
+          cardAddErrorMsg = t('rev_err_dup_date');
+          renderSelectedDatePanel();
+          return;
+        }
+        if (hasActiveSameTargetOnDate(target, val)) {
+          cardAddErrorMsg = t('rev_err_date_exists');
+          renderSelectedDatePanel();
+          return;
+        }
+        cardAddErrorMsg = '';
+        cardAddDatesDraft.push(val);
+        renderSelectedDatePanel();
+      });
+    });
+
+    selectedDateListEl.querySelectorAll('[data-card-remove-chip]').forEach((btn) => {
+      btn.addEventListener('click', () => {
+        const key = btn.getAttribute('data-card-remove-chip');
+        cardAddDatesDraft = cardAddDatesDraft.filter((d) => d !== key);
+        cardAddErrorMsg = '';
+        renderSelectedDatePanel();
+      });
+    });
+
+    selectedDateListEl.querySelectorAll('[data-card-add-form]').forEach((form) => {
+      form.addEventListener('submit', (e) => {
+        e.preventDefault();
+        const id = form.getAttribute('data-card-add-form');
+        const inputEl = form.querySelector('input[type="date"]');
+        const submitBtn = form.querySelector('button[type="submit"]');
+        handleAddAnotherDate(id, inputEl ? inputEl.value : '', submitBtn);
+      });
+    });
+
     selectedDateListEl.querySelectorAll('[data-reschedule-toggle]').forEach((btn) => {
       btn.addEventListener('click', () => {
         const id = btn.getAttribute('data-reschedule-toggle');
+        if (openRescheduleId !== id) {
+          openAddDateId = null;
+          cardAddDatesDraft = [];
+          cardAddErrorMsg = '';
+        }
         openRescheduleId = openRescheduleId === id ? null : id;
         renderSelectedDatePanel();
       });
@@ -562,9 +746,295 @@ document.addEventListener('DOMContentLoaded', async () => {
     showToast(t('rev_toast_resched'), 'success');
   }
 
+  async function handleDeleteRevision(revisionId, btn) {
+    if (!revisionId) return;
+    if (btn) btn.disabled = true;
+    const res = await API.deleteRevision(revisionId);
+    if (!res.ok) {
+      showToast(res.networkError ? t('err_service_unavailable') : (res.error || t('err_check_back')), 'error');
+      if (btn) btn.disabled = false;
+      return;
+    }
+    revisions = revisions.filter((r) => String(r.id) !== String(revisionId));
+    if (openRescheduleId === String(revisionId)) openRescheduleId = null;
+    if (openAddDateId === String(revisionId)) {
+      openAddDateId = null;
+      cardAddDatesDraft = [];
+      cardAddErrorMsg = '';
+    }
+    try { localStorage.setItem('conceptiq_last_activity_at', String(Date.now())); } catch (_) {}
+    renderAll();
+    showToast(t('rev_toast_deleted'), 'success');
+  }
+
+  async function handleAddAnotherDate(revisionId, pendingDateVal, submitBtn) {
+    const target = revisions.find((r) => String(r.id) === String(revisionId));
+    if (!target) return;
+
+    const datesToSave = [...cardAddDatesDraft];
+    const cleanPending = String(pendingDateVal || '').trim();
+    if (cleanPending && !datesToSave.includes(cleanPending)) {
+      if (hasActiveSameTargetOnDate(target, cleanPending)) {
+        cardAddErrorMsg = t('rev_err_date_exists');
+        renderSelectedDatePanel();
+        return;
+      }
+      datesToSave.push(cleanPending);
+    }
+
+    if (!datesToSave.length) {
+      cardAddErrorMsg = t('rev_err_pick_date');
+      renderSelectedDatePanel();
+      return;
+    }
+
+    for (const dKey of datesToSave) {
+      if (hasActiveSameTargetOnDate(target, dKey)) {
+        cardAddErrorMsg = t('rev_err_date_exists');
+        renderSelectedDatePanel();
+        return;
+      }
+    }
+
+    cardAddErrorMsg = '';
+    if (submitBtn) {
+      submitBtn.disabled = true;
+      submitBtn.textContent = t('rev_sched_saving');
+    }
+
+    const res = await API.createRevision({
+      material_id: target.material_id,
+      topic_id: target.topic_id || null,
+      subtopic_id: target.subtopic_id || null,
+      target_scope: resolveRevisionScope(target),
+      dates: datesToSave,
+      priority: target.priority || 'medium',
+      reason: target.reason || null
+    }, API.getPreferredLanguage());
+
+    if (!res.ok || !res.data) {
+      const errMsg = res.networkError ? t('err_service_unavailable') : (res.error || t('err_check_back'));
+      cardAddErrorMsg = errMsg;
+      if (submitBtn) {
+        submitBtn.disabled = false;
+        submitBtn.textContent = t('rev_card_save_dates');
+      }
+      renderSelectedDatePanel();
+      showToast(errMsg, 'error');
+      return;
+    }
+
+    const createdItems = Array.isArray(res.data.items) ? res.data.items : [];
+    revisions = revisions.concat(createdItems);
+    openAddDateId = null;
+    cardAddDatesDraft = [];
+    cardAddErrorMsg = '';
+    const firstNewDate = [...datesToSave].sort()[0];
+    confirmationNotice = `✓ ${target.topic_name || ''} + ${formatDisplayDate(firstNewDate)}${createdItems.length > 1 ? ` (+${createdItems.length - 1})` : ''}`;
+    try { localStorage.setItem('conceptiq_last_activity_at', String(Date.now())); } catch (_) {}
+    renderAll();
+    showToast(t('rev_toast_created'), 'success');
+  }
+
+  function renderDateChips() {
+    if (!dateChipsEl) return;
+    if (!scheduledDatesDraft.length) {
+      dateChipsEl.innerHTML = '';
+      return;
+    }
+    const sorted = [...scheduledDatesDraft].sort();
+    dateChipsEl.innerHTML = sorted.map((dKey) => `
+      <span class="rev-date-chip">
+        <span>${formatDisplayDate(dKey)}</span>
+        <button type="button" class="rev-date-chip-remove" data-remove-chip="${escapeHtml(dKey)}" aria-label="Remove ${escapeHtml(dKey)}">×</button>
+      </span>
+    `).join('');
+    dateChipsEl.querySelectorAll('[data-remove-chip]').forEach((btn) => {
+      btn.addEventListener('click', () => {
+        const key = btn.getAttribute('data-remove-chip');
+        scheduledDatesDraft = scheduledDatesDraft.filter((d) => d !== key);
+        renderDateChips();
+      });
+    });
+  }
+
+  function addDraftDate(dateVal) {
+    const clean = String(dateVal || '').trim();
+    if (!clean) {
+      showToast(t('rev_err_pick_date'), 'warning');
+      return;
+    }
+    if (scheduledDatesDraft.includes(clean)) {
+      showToast(t('rev_err_dup_date'), 'warning');
+      return;
+    }
+    scheduledDatesDraft.push(clean);
+    if (createDateInput) createDateInput.value = '';
+    renderDateChips();
+  }
+
+  function populateSubtopicsForSelectedTopic() {
+    if (!createSubtopicSelect) return;
+    const selectedTopicId = createTopicSelect ? createTopicSelect.value : '';
+    const topicObj = currentSchedulerTopics.find((item) => String(item.id) === String(selectedTopicId));
+    const subs = topicObj && Array.isArray(topicObj.subtopics)
+      ? topicObj.subtopics.filter((s) => s && s.id && s.name)
+      : [];
+
+    if (!subs.length) {
+      createSubtopicSelect.innerHTML = `<option value="">${escapeHtml(t('rev_no_subtopics_in_topic'))}</option>`;
+      createSubtopicSelect.disabled = true;
+      return;
+    }
+
+    createSubtopicSelect.disabled = false;
+    createSubtopicSelect.innerHTML = subs.map((sub) => {
+      const pStr = typeof sub.page_number === 'number' ? ` (${t('rev_scope_page')} ${sub.page_number})` : '';
+      return `<option value="${escapeHtml(sub.id)}">${escapeHtml(sub.name)}${escapeHtml(pStr)}</option>`;
+    }).join('');
+  }
+
+  function syncScopeUI() {
+    if (!createScopeSelect) return;
+    const scope = createScopeSelect.value || 'material';
+    const showTopic = scope === 'topic' || scope === 'subtopic';
+    const showSubtopic = scope === 'subtopic';
+
+    if (sectionSelectorsEl) {
+      sectionSelectorsEl.classList.toggle('hidden', !showTopic);
+    }
+    if (topicWrapEl) {
+      topicWrapEl.classList.toggle('hidden', !showTopic);
+    }
+    if (subtopicWrapEl) {
+      subtopicWrapEl.classList.toggle('hidden', !showSubtopic);
+    }
+    if (showSubtopic) {
+      populateSubtopicsForSelectedTopic();
+    }
+  }
+
+  async function loadTopicsForScheduler() {
+    if (!createMatSelect || !createScopeSelect) return;
+    const matId = createMatSelect.value;
+    if (!matId) {
+      currentSchedulerTopics = [];
+      createScopeSelect.innerHTML = '';
+      if (noTopicsGuideEl) noTopicsGuideEl.classList.add('hidden');
+      syncScopeUI();
+      return;
+    }
+
+    const mat = materialsList.find((m) => String(m.id) === String(matId));
+    const isPdf = mat && mat.source_type === 'pdf' && mat.page_count;
+    const wholeLabel = isPdf
+      ? `${t('rev_scope_entire_pdf')} (${t('rev_scope_pages')} 1–${mat.page_count})`
+      : t('rev_scope_entire_mat');
+
+    const lang = API.getPreferredLanguage();
+    const cacheKey = `${matId}:${lang}`;
+    let topics = topicsByMatLang.get(cacheKey);
+    if (!topics) {
+      const topRes = await API.listTopics({ materialId: matId, language: lang });
+      topics = topRes.ok && topRes.data
+        ? (Array.isArray(topRes.data) ? topRes.data : (topRes.data.items || []))
+        : [];
+      topicsByMatLang.set(cacheKey, topics);
+    }
+
+    currentSchedulerTopics = topics;
+    const hasTopics = topics.length > 0;
+    const hasSubtopics = topics.some((top) => Array.isArray(top.subtopics) && top.subtopics.some((s) => s && s.id && s.name));
+
+    const prevScope = createScopeSelect.value;
+    createScopeSelect.innerHTML = `
+      <option value="material">${escapeHtml(wholeLabel)}</option>
+      <option value="topic" ${hasTopics ? '' : 'disabled'}>${escapeHtml(t('rev_scope_opt_topic'))}</option>
+      <option value="subtopic" ${hasSubtopics ? '' : 'disabled'}>${escapeHtml(t('rev_scope_opt_subtopic'))}</option>
+    `;
+
+    if (prevScope === 'subtopic' && hasSubtopics) {
+      createScopeSelect.value = 'subtopic';
+    } else if (prevScope === 'topic' && hasTopics) {
+      createScopeSelect.value = 'topic';
+    } else {
+      createScopeSelect.value = 'material';
+    }
+
+    if (noTopicsGuideEl) {
+      noTopicsGuideEl.classList.toggle('hidden', hasTopics);
+    }
+    if (openTopicsLinkEl) {
+      openTopicsLinkEl.href = buildUrl('topics.html', { materialId: matId });
+    }
+
+    if (createTopicSelect) {
+      if (!hasTopics) {
+        createTopicSelect.innerHTML = '';
+        createTopicSelect.disabled = true;
+      } else {
+        createTopicSelect.disabled = false;
+        createTopicSelect.innerHTML = topics.map((top) => {
+          const pageStr = top.source_pages
+            ? ` (${String(top.source_pages).includes('–') || String(top.source_pages).includes('-') ? t('rev_scope_pages') : t('rev_scope_page')} ${top.source_pages})`
+            : '';
+          return `<option value="${escapeHtml(top.id)}">${escapeHtml(top.name)}${escapeHtml(pageStr)}</option>`;
+        }).join('');
+
+        // Preselect a topic that has subtopics if subtopic mode is active
+        if (createScopeSelect.value === 'subtopic') {
+          const withSubs = topics.find((top) => Array.isArray(top.subtopics) && top.subtopics.length > 0);
+          if (withSubs) createTopicSelect.value = withSubs.id;
+        }
+      }
+    }
+
+    populateSubtopicsForSelectedTopic();
+    syncScopeUI();
+  }
+
+  function populateSchedulerMaterials() {
+    if (!createMatSelect) return;
+    if (!materialsList.length) {
+      createMatSelect.innerHTML = `<option value="">${escapeHtml(t('rev_err_no_materials'))}</option>`;
+      if (createScopeSelect) createScopeSelect.innerHTML = '';
+      return;
+    }
+    const prev = createMatSelect.value;
+    createMatSelect.innerHTML = materialsList
+      .map((m) => `<option value="${escapeHtml(m.id)}">${escapeHtml(m.title)}</option>`)
+      .join('');
+    if (activeMaterialId !== 'all' && materialsList.some((m) => String(m.id) === String(activeMaterialId))) {
+      createMatSelect.value = activeMaterialId;
+    } else if (prev && materialsList.some((m) => String(m.id) === String(prev))) {
+      createMatSelect.value = prev;
+    }
+    loadTopicsForScheduler();
+  }
+
+  function setSchedulerOpen(open) {
+    if (!schedulerCard) return;
+    if (open && !materialsList.length) {
+      showToast(t('rev_err_no_materials'), 'warning');
+      return;
+    }
+    schedulerCard.classList.toggle('hidden', !open);
+    if (open) {
+      populateSchedulerMaterials();
+      if (createDateInput && !createDateInput.value && !scheduledDatesDraft.length) {
+        createDateInput.value = selectedDateKey || todayKey;
+      }
+      if (createReasonInput) createReasonInput.placeholder = t('rev_sched_note_ph');
+      renderDateChips();
+    }
+  }
+
   function applyStatusFilter(status) {
     activeStatusFilter = activeStatusFilter === status ? 'all' : status;
     openRescheduleId = null;
+    openAddDateId = null;
+    cardAddDatesDraft = [];
+    cardAddErrorMsg = '';
 
     const matching = getFilteredRevisions();
     if (activeStatusFilter !== 'all' && matching.length) {
@@ -609,6 +1079,7 @@ document.addEventListener('DOMContentLoaded', async () => {
 
     if (matRes.ok && matRes.data) {
       const materials = Array.isArray(matRes.data) ? matRes.data : (matRes.data.items || []);
+      materialsList = materials;
       materialFilter.innerHTML = `<option value="all">${escapeHtml(t('label_all_study_materials'))}</option>` +
         materials.map((m) => `<option value="${escapeHtml(m.id)}">${escapeHtml(m.title)}</option>`).join('');
       if (activeMaterialId !== 'all' && materials.some((m) => String(m.id) === String(activeMaterialId))) {
@@ -617,7 +1088,11 @@ document.addEventListener('DOMContentLoaded', async () => {
         activeMaterialId = 'all';
         materialFilter.value = 'all';
       }
+      if (schedulerCard && !schedulerCard.classList.contains('hidden')) {
+        populateSchedulerMaterials();
+      }
     } else {
+      materialsList = [];
       populateMaterialFilter(revisions);
     }
 
@@ -663,9 +1138,133 @@ document.addEventListener('DOMContentLoaded', async () => {
     renderAll();
   });
 
+  if (toggleSchedulerBtn) {
+    toggleSchedulerBtn.addEventListener('click', () => {
+      const isHidden = schedulerCard ? schedulerCard.classList.contains('hidden') : true;
+      setSchedulerOpen(isHidden);
+    });
+  }
+  if (closeSchedulerBtn) {
+    closeSchedulerBtn.addEventListener('click', () => setSchedulerOpen(false));
+  }
+  if (createCancelBtn) {
+    createCancelBtn.addEventListener('click', () => setSchedulerOpen(false));
+  }
+  if (createMatSelect) {
+    createMatSelect.addEventListener('change', () => loadTopicsForScheduler());
+  }
+  if (createScopeSelect) {
+    createScopeSelect.addEventListener('change', () => syncScopeUI());
+  }
+  if (createTopicSelect) {
+    createTopicSelect.addEventListener('change', () => {
+      if (createScopeSelect && createScopeSelect.value === 'subtopic') {
+        populateSubtopicsForSelectedTopic();
+      }
+    });
+  }
+  if (addDateBtn) {
+    addDateBtn.addEventListener('click', () => addDraftDate(createDateInput ? createDateInput.value : ''));
+  }
+  if (createForm) {
+    createForm.addEventListener('submit', async (e) => {
+      e.preventDefault();
+      if (!createMatSelect || !createMatSelect.value) {
+        showToast(t('rev_err_no_materials'), 'warning');
+        return;
+      }
+      const datesToSave = [...scheduledDatesDraft];
+      const pendingDate = createDateInput ? String(createDateInput.value || '').trim() : '';
+      if (pendingDate && !datesToSave.includes(pendingDate)) {
+        datesToSave.push(pendingDate);
+      }
+      if (!datesToSave.length) {
+        showToast(t('rev_err_pick_date'), 'warning');
+        return;
+      }
+
+      const targetScope = (createScopeSelect ? createScopeSelect.value : 'material') || 'material';
+      let topicId = null;
+      let subtopicId = null;
+      if (targetScope === 'topic') {
+        topicId = createTopicSelect && createTopicSelect.value ? createTopicSelect.value : null;
+        if (!topicId) {
+          showToast(t('rev_err_pick_topic'), 'warning');
+          return;
+        }
+      } else if (targetScope === 'subtopic') {
+        topicId = createTopicSelect && createTopicSelect.value ? createTopicSelect.value : null;
+        subtopicId = createSubtopicSelect && createSubtopicSelect.value ? createSubtopicSelect.value : null;
+        if (!topicId) {
+          showToast(t('rev_err_pick_topic'), 'warning');
+          return;
+        }
+        if (!subtopicId) {
+          showToast(t('rev_err_pick_subtopic'), 'warning');
+          return;
+        }
+      }
+
+      if (createSubmitBtn) {
+        createSubmitBtn.disabled = true;
+        createSubmitBtn.textContent = t('rev_sched_saving');
+      }
+
+      const res = await API.createRevision({
+        material_id: createMatSelect.value,
+        topic_id: topicId,
+        subtopic_id: subtopicId,
+        target_scope: targetScope,
+        dates: datesToSave,
+        priority: createPrioritySelect ? createPrioritySelect.value : 'medium',
+        reason: createReasonInput ? (createReasonInput.value.trim() || null) : null
+      }, API.getPreferredLanguage());
+
+      if (createSubmitBtn) {
+        createSubmitBtn.disabled = false;
+        createSubmitBtn.textContent = t('rev_sched_save');
+      }
+
+      if (!res.ok || !res.data) {
+        showToast(res.networkError ? t('err_service_unavailable') : (res.error || t('err_check_back')), 'error');
+        return;
+      }
+
+      const createdItems = Array.isArray(res.data.items) ? res.data.items : [];
+      revisions = revisions.concat(createdItems);
+      scheduledDatesDraft = [];
+      if (createDateInput) createDateInput.value = '';
+      if (createReasonInput) createReasonInput.value = '';
+      renderDateChips();
+      setSchedulerOpen(false);
+
+      const sortedDates = [...datesToSave].sort();
+      if (sortedDates[0]) {
+        selectedDateKey = sortedDates[0];
+        const dt = parseDateKey(sortedDates[0]);
+        if (dt) {
+          viewYear = dt.getFullYear();
+          viewMonth = dt.getMonth();
+        }
+      }
+      if (createdItems[0]) {
+        confirmationNotice = `✓ ${createdItems[0].topic_name || ''} (${createdItems.length})`;
+      }
+      try { localStorage.setItem('conceptiq_last_activity_at', String(Date.now())); } catch (_) {}
+      renderAll();
+      showToast(t('rev_toast_created'), 'success');
+    });
+  }
+
   materialFilter.addEventListener('change', () => {
     activeMaterialId = materialFilter.value;
     openRescheduleId = null;
+    openAddDateId = null;
+    cardAddDatesDraft = [];
+    cardAddErrorMsg = '';
+    if (schedulerCard && !schedulerCard.classList.contains('hidden')) {
+      populateSchedulerMaterials();
+    }
     renderAll();
   });
 

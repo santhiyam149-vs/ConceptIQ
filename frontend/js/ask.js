@@ -187,26 +187,17 @@ document.addEventListener('DOMContentLoaded', async () => {
     try {
       const nextUrl = buildUrl('ask.html', {
         materialId: selectedMaterialId,
-        topicId: selectedTopicId,
-        conversationId: activeConversationId
+        topicId: selectedTopicId
       });
       window.history.replaceState({}, '', nextUrl);
     } catch (_) {
       // Ignore history API issues
     }
 
-    if (activeConversationId) {
-      const shortId = activeConversationId.length > 18
-        ? `${activeConversationId.slice(0, 14)}…`
-        : activeConversationId;
-      conversationBadge.textContent = `${t('ask_conv_prefix')} ${shortId}`;
-      conversationBadge.title = activeConversationId;
-      conversationBadge.classList.remove('hidden');
-    } else if (currentTurns.length) {
-      conversationBadge.textContent = t('ask_session_thread');
-      conversationBadge.title = t('ask_session_thread_tip');
-      conversationBadge.classList.remove('hidden');
-    } else {
+    // Never display internal conversation UUIDs in the student-facing UI; keep activeConversationId internally only.
+    if (conversationBadge) {
+      conversationBadge.textContent = '';
+      conversationBadge.removeAttribute('title');
       conversationBadge.classList.add('hidden');
     }
   }
@@ -268,16 +259,18 @@ document.addEventListener('DOMContentLoaded', async () => {
         topicId: topicParam
       });
 
-      // Distinct Network / Service Unavailable State
-      if (turn.networkError) {
+      // Distinct Network / Service / API Error State
+      if (turn.networkError || turn.apiError) {
+        const badgeKey = turn.apiError ? 'ask_err_api_badge' : 'err_service_unavailable';
+        const fallbackErrKey = turn.apiError ? 'ask_err_request' : 'ask_err_service';
         return `
           <div class="chat-msg-user">${escapeHtml(turn.question)}</div>
-          <div class="chat-msg-assistant" style="border-color:#CBD5E1; background:#F8FAFC;">
+          <div class="chat-msg-assistant" style="border-color:${turn.apiError ? '#FCA5A5' : '#CBD5E1'}; background:${turn.apiError ? '#FEF2F2' : '#F8FAFC'};">
             <div style="display:flex; justify-content:space-between; align-items:center; gap:8px; flex-wrap:wrap; margin-bottom:8px;">
-              <span class="badge badge-neutral">${escapeHtml(t('err_service_unavailable'))}</span>
+              <span class="badge ${turn.apiError ? 'badge-red' : 'badge-neutral'}">${escapeHtml(t(badgeKey))}</span>
             </div>
-            <p class="text-sm muted">
-              ${escapeHtml(turn.errorMessage || t(turn.errorKey || 'ask_err_service'))}
+            <p class="text-sm ${turn.apiError ? '' : 'muted'}" style="${turn.apiError ? 'color:#991B1B;' : ''}">
+              ${escapeHtml(turn.errorMessage || t(turn.errorKey || fallbackErrKey))}
             </p>
             <div style="margin-top:10px; display:flex; gap:8px; flex-wrap:wrap;">
               <button type="button" class="btn btn-secondary btn-sm ask-retry-turn-btn" data-turn-idx="${idx}">${escapeHtml(t('ask_reuse_q'))}</button>
@@ -488,7 +481,6 @@ document.addEventListener('DOMContentLoaded', async () => {
   let authReady = false;
   const authUser = await initShell({
     onLanguageChange: (lang) => {
-      if (!authReady) return;
       languageSelect.value = lang;
       if (materialSelect && materialSelect.options.length > 0) {
         materialSelect.options[0].textContent = t('ask_select_mat');
@@ -496,6 +488,7 @@ document.addEventListener('DOMContentLoaded', async () => {
       if (topicSelect && topicSelect.options.length > 0) {
         topicSelect.options[0].textContent = t('label_all_topics_in_mat');
       }
+      if (!authReady) return;
       if (materialSelect.options.length <= 1 && contextNoteEl.textContent) {
         contextNoteEl.textContent = t('ask_no_materials');
       } else if (selectedMaterialId) {
@@ -579,7 +572,7 @@ document.addEventListener('DOMContentLoaded', async () => {
     if (!valid) return;
 
     const historyTurns = currentTurns
-      .filter((tItem) => !tItem.networkError)
+      .filter((tItem) => !tItem.networkError && !tItem.apiError)
       .map((tItem) => ({ question: tItem.question, answer: tItem.answer || '' }));
 
     submitBtn.disabled = true;
@@ -598,13 +591,19 @@ document.addEventListener('DOMContentLoaded', async () => {
     submitBtn.textContent = t('ask_submit');
 
     if (!res.ok || !res.data) {
+      const isNetworkFailure = Boolean(res.networkError || !res.status);
+      if (res.status === 404 && activeConversationId && String(res.error || '').toLowerCase().includes('conversation')) {
+        activeConversationId = null;
+      }
       currentTurns.push({
         question,
         language,
         materialId,
         topicId,
-        networkError: true,
-        errorKey: 'ask_err_service'
+        networkError: isNetworkFailure,
+        apiError: !isNetworkFailure,
+        errorMessage: !isNetworkFailure ? (res.error || '') : '',
+        errorKey: isNetworkFailure ? 'ask_err_service' : 'ask_err_request'
       });
       saveStoredThread(materialId, activeConversationId, {
         conversationId: activeConversationId,

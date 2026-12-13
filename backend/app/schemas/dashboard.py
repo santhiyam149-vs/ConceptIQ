@@ -5,7 +5,7 @@ from datetime import date
 from pydantic import BaseModel, Field
 
 from app.schemas.material import MaterialResponse, UTCDatetime
-from app.schemas.revision import EffectiveRevisionStatus, RevisionPriority
+from app.schemas.revision import EffectiveRevisionStatus, RevisionPriority, RevisionTargetScope
 from app.schemas.topic import AllowedTopicStatus
 
 
@@ -32,8 +32,12 @@ class DashboardRevisionReminder(BaseModel):
     id: str
     material_id: str
     material_title: str | None = None
-    topic_id: str
+    topic_id: str | None = None
     topic_name: str
+    subtopic_id: str | None = None
+    subtopic_name: str | None = None
+    target_scope: RevisionTargetScope = "topic"
+    source_pages: str | None = None
     recommended_date: date
     status: EffectiveRevisionStatus
     priority: RevisionPriority

@@ -12,8 +12,11 @@ from app.schemas.topic import (
     TopicExtractRequest,
     TopicExtractResponse,
     TopicListResponse,
+    TopicMapAnalyzeRequest,
+    TopicMapAnalyzeResponse,
     TopicResponse,
 )
+from app.services.concept_map_analyzer import analyze_material_concept_map
 from app.services.gemini_client import GeminiServiceError
 from app.services.progress_tracking import get_topic_attempt_stats
 from app.services.topic_extraction import TopicExtractionError, extract_topics_for_material
@@ -68,6 +71,47 @@ def extract_topics(
     return TopicExtractResponse(
         material_id=result.material_id,
         already_extracted=result.already_extracted,
+        items=items,
+        total=len(items),
+    )
+
+
+@router.post(
+    "/analyze-map",
+    response_model=TopicMapAnalyzeResponse,
+    summary="Analyze extracted topics into chapters and source-grounded diagram structures",
+)
+def analyze_topic_map(
+    payload: TopicMapAnalyzeRequest,
+    current_user: User = Depends(get_current_user),
+    db: Session = Depends(get_db),
+) -> TopicMapAnalyzeResponse:
+    """Populate chapter groupings and multi-structure diagram layouts on existing topics."""
+    try:
+        result = analyze_material_concept_map(
+            db,
+            user_id=current_user.id,
+            material_id=payload.material_id,
+            language=payload.language,
+            force=payload.force,
+            allow_deterministic_fallback=True,
+        )
+    except (TopicExtractionError, GeminiServiceError) as exc:
+        raise HTTPException(status_code=exc.status_code, detail=exc.detail) from exc
+
+    stats_map = get_topic_attempt_stats(db, [topic.id for topic in result.topics], user_id=current_user.id)
+    items = [
+        TopicResponse.from_orm_topic(
+            topic,
+            language=payload.language,
+            stats=stats_map.get(topic.id),
+        )
+        for topic in result.topics
+    ]
+    return TopicMapAnalyzeResponse(
+        material_id=result.material_id,
+        already_analyzed=result.already_analyzed,
+        analyzed_with_ai=result.analyzed_with_ai,
         items=items,
         total=len(items),
     )

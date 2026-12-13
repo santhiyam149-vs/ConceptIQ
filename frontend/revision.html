@@ -59,13 +59,90 @@
             <h1 class="page-title" style="color:#173D35;" data-i18n="rev_title">📅 Revision Planner</h1>
             <p class="page-subtitle" data-i18n="rev_subtitle">Track scheduled, due, and overdue topic revisions on your calendar.</p>
           </div>
-          <div style="min-width:210px;">
-            <label for="revision-material-filter" class="sr-only">Filter by study material</label>
-            <select id="revision-material-filter" class="select">
-              <option value="all" data-i18n="label_all_study_materials">All study materials</option>
-            </select>
+          <div style="display:flex; gap:10px; flex-wrap:wrap; align-items:center;">
+            <div style="min-width:210px;">
+              <label for="revision-material-filter" class="sr-only">Filter by study material</label>
+              <select id="revision-material-filter" class="select">
+                <option value="all" data-i18n="label_all_study_materials">All study materials</option>
+              </select>
+            </div>
+            <button type="button" id="rev-toggle-scheduler-btn" class="btn btn-primary btn-sm" data-i18n="rev_sched_btn">+ Schedule Revision</button>
           </div>
         </div>
+
+        <!-- Schedule Revision Sessions (Multi-Date + Section-Wise) -->
+        <section id="rev-scheduler-card" class="card rev-scheduler-card hidden" aria-label="Schedule revision sessions">
+          <div style="display:flex; justify-content:space-between; align-items:flex-start; gap:10px; margin-bottom:14px;">
+            <div>
+              <h2 style="font-size:17px; color:#173D35;" data-i18n="rev_sched_title">Schedule Revision Sessions</h2>
+              <p class="text-xs muted" style="margin-top:3px;" data-i18n="rev_sched_sub">Pick a whole document, topic/section, or subtopic and add one or more revision dates.</p>
+            </div>
+            <button type="button" id="rev-close-scheduler-btn" class="btn btn-secondary btn-sm" aria-label="Close scheduler">✕</button>
+          </div>
+
+          <form id="rev-create-form" style="display:grid; gap:12px;">
+            <div class="rev-form-grid">
+              <div>
+                <label class="field-label" for="rev-create-material" data-i18n="rev_sched_mat_lbl">Study Material</label>
+                <select id="rev-create-material" class="select"></select>
+              </div>
+              <div>
+                <label class="field-label" for="rev-create-scope" data-i18n="rev_sched_scope_lbl">Section / Scope</label>
+                <select id="rev-create-scope" class="select">
+                  <option value="material" data-i18n="rev_scope_entire_mat">Entire Material</option>
+                  <option value="topic" data-i18n="rev_scope_opt_topic">Topic / Section</option>
+                  <option value="subtopic" data-i18n="rev_scope_opt_subtopic">Subtopic</option>
+                </select>
+              </div>
+            </div>
+
+            <div id="rev-no-topics-guide" class="status-banner hidden" style="background:#FFF8EE; border:1px solid #F7DFBE; color:#9A3412; display:flex; justify-content:space-between; align-items:center; gap:10px; flex-wrap:wrap; padding:10px 12px; border-radius:10px;">
+              <span class="text-xs" data-i18n="rev_no_topics_guide">No sections/topics extracted for this document yet. Generate its Concept Map first for section-wise scheduling, or schedule the entire document below.</span>
+              <a id="rev-open-topics-link" href="topics.html" class="btn btn-secondary btn-sm" data-i18n="rev_open_concept_map">Open Concept Map →</a>
+            </div>
+
+            <div id="rev-section-selectors" class="rev-form-grid hidden">
+              <div id="rev-topic-wrap" class="hidden">
+                <label class="field-label" for="rev-create-topic" data-i18n="rev_sched_topic_lbl">Topic / Section</label>
+                <select id="rev-create-topic" class="select"></select>
+              </div>
+              <div id="rev-subtopic-wrap" class="hidden">
+                <label class="field-label" for="rev-create-subtopic" data-i18n="rev_sched_subtopic_lbl">Subtopic</label>
+                <select id="rev-create-subtopic" class="select"></select>
+              </div>
+            </div>
+
+            <div class="rev-form-grid">
+              <div>
+                <label class="field-label" for="rev-create-date-input" data-i18n="rev_sched_dates_lbl">Revision Dates</label>
+                <div class="rev-date-picker-row">
+                  <input id="rev-create-date-input" type="date" class="input" style="flex:1; min-width:155px;">
+                  <button type="button" id="rev-add-date-btn" class="btn btn-secondary btn-sm" data-i18n="rev_sched_add_date">+ Add Date</button>
+                </div>
+                <div id="rev-date-chips" class="rev-date-chips" aria-live="polite"></div>
+              </div>
+              <div style="display:grid; gap:10px;">
+                <div>
+                  <label class="field-label" for="rev-create-priority" data-i18n="rev_sched_priority_lbl">Priority</label>
+                  <select id="rev-create-priority" class="select">
+                    <option value="high" data-i18n="rev_prio_high">High Priority</option>
+                    <option value="medium" selected data-i18n="rev_prio_medium">Medium Priority</option>
+                    <option value="low" data-i18n="rev_prio_low">Low Priority</option>
+                  </select>
+                </div>
+                <div>
+                  <label class="field-label" for="rev-create-reason" data-i18n="rev_sched_note_lbl">Focus Note (optional)</label>
+                  <input id="rev-create-reason" type="text" class="input" maxlength="500" placeholder="e.g., Review formulas, definitions, or missed edge cases">
+                </div>
+              </div>
+            </div>
+
+            <div style="display:flex; gap:10px; flex-wrap:wrap; align-items:center;">
+              <button type="submit" id="rev-create-submit-btn" class="btn btn-primary btn-sm" data-i18n="rev_sched_save">Save Schedule</button>
+              <button type="button" id="rev-create-cancel-btn" class="btn btn-secondary btn-sm" data-i18n="btn_cancel">Cancel</button>
+            </div>
+          </form>
+        </section>
 
         <!-- 4 Compact Clickable Summary Filters -->
         <section class="grid-4" style="margin-bottom:16px;" aria-label="Revision summary filters">
@@ -131,10 +208,10 @@
             <div id="cal-grid" class="cal-grid" role="grid" aria-label="Monthly revision calendar"></div>
 
             <div class="cal-legend" aria-label="Revision status legend">
-              <span class="cal-legend-item"><span class="cal-dot cal-dot-scheduled"></span> <span data-i18n="rev_scheduled_dot">Scheduled</span></span>
-              <span class="cal-legend-item"><span class="cal-dot cal-dot-due"></span> <span data-i18n="rev_due_today">Due today</span></span>
-              <span class="cal-legend-item"><span class="cal-dot cal-dot-overdue"></span> <span data-i18n="rev_overdue">Overdue</span></span>
-              <span class="cal-legend-item"><span class="cal-dot cal-dot-completed"></span> <span data-i18n="rev_completed">Completed</span></span>
+              <span class="cal-legend-item"><span class="cal-legend-swatch cal-status-overdue"></span> <span data-i18n="rev_overdue">Overdue</span></span>
+              <span class="cal-legend-item"><span class="cal-legend-swatch cal-status-due_today"></span> <span data-i18n="rev_due_today">Due today</span></span>
+              <span class="cal-legend-item"><span class="cal-legend-swatch cal-status-scheduled"></span> <span data-i18n="rev_scheduled_dot">Scheduled</span></span>
+              <span class="cal-legend-item"><span class="cal-legend-swatch cal-status-completed"></span> <span data-i18n="rev_completed">Completed</span></span>
             </div>
           </div>
 

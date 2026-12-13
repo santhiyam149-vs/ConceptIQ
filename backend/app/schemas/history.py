@@ -65,6 +65,12 @@ class HistoryItemResponse(BaseModel):
     recommended_date: date | None = None
     summary: str | None = None
     source_type: str | None = None
+    section_label: str | None = None
+    source_pages: str | None = None
+
+    # User pin state
+    is_pinned: bool = False
+    pinned_at: UTCDatetime | None = None
 
 
 class HistoryListResponse(BaseModel):
@@ -72,3 +78,20 @@ class HistoryListResponse(BaseModel):
 
     items: list[HistoryItemResponse] = Field(default_factory=list)
     total: int
+
+
+class HistoryPinResponse(BaseModel):
+    """Confirmation payload after pinning or unpinning a history activity."""
+
+    id: str
+    type: AllowedHistoryType
+    is_pinned: bool
+    pinned_at: UTCDatetime | None = None
+
+
+class HistoryDeleteResponse(BaseModel):
+    """Confirmation payload after safely deleting an individual history activity."""
+
+    deleted: bool = True
+    id: str
+    type: AllowedHistoryType

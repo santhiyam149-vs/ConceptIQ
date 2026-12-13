@@ -2,7 +2,7 @@
 
 from typing import TYPE_CHECKING
 
-from sqlalchemy import Float, ForeignKey, Integer, JSON, String, Text
+from sqlalchemy import Float, ForeignKey, Integer, JSON, String, Text, UniqueConstraint
 from sqlalchemy.orm import Mapped, mapped_column, relationship
 
 from app.core.database import Base
@@ -12,6 +12,7 @@ if TYPE_CHECKING:
     from app.models.ask import AskConversation
     from app.models.material import StudyMaterial
     from app.models.practice import PracticeAttempt, PracticeQuestion
+    from app.models.quiz import QuizQuestion, QuizSet
     from app.models.revision import Revision
     from app.models.user import User
 
@@ -50,6 +51,10 @@ class Topic(UUIDPrimaryKeyMixin, TimestampMixin, Base):
     source_page_start: Mapped[int | None] = mapped_column(Integer, nullable=True)
     source_page_end: Mapped[int | None] = mapped_column(Integer, nullable=True)
     source_chunk_ids: Mapped[list[str] | None] = mapped_column(JSON, nullable=True)
+    chapter_group_en: Mapped[str | None] = mapped_column(String(255), nullable=True)
+    chapter_group_hi: Mapped[str | None] = mapped_column(String(255), nullable=True)
+    diagram_type: Mapped[str | None] = mapped_column(String(40), nullable=True)
+    diagram_data: Mapped[dict | None] = mapped_column(JSON, nullable=True)
     mastery_score: Mapped[float] = mapped_column(Float, nullable=False, default=0.0)
     status: Mapped[str] = mapped_column(String(30), nullable=False, default="needs_practice")
     order_index: Mapped[int] = mapped_column(Integer, nullable=False, default=0)
@@ -87,6 +92,14 @@ class Topic(UUIDPrimaryKeyMixin, TimestampMixin, Base):
         "AskConversation",
         back_populates="topic",
     )
+    quiz_sets: Mapped[list["QuizSet"]] = relationship(
+        "QuizSet",
+        back_populates="topic",
+    )
+    quiz_questions: Mapped[list["QuizQuestion"]] = relationship(
+        "QuizQuestion",
+        back_populates="topic",
+    )
 
     def localized_name(self, language: str = "en") -> str:
         """Return topic name in requested language with safe fallback."""
@@ -122,6 +135,13 @@ class Topic(UUIDPrimaryKeyMixin, TimestampMixin, Base):
         if lang == "hi":
             return list(self.common_mistakes_hi or self.common_mistakes or self.common_mistakes_en or [])
         return list(self.common_mistakes_en or self.common_mistakes or self.common_mistakes_hi or [])
+
+    def localized_chapter_group(self, language: str = "en") -> str | None:
+        """Return chapter/theme group name in requested language with safe fallback."""
+        lang = (language or "en").strip().lower()
+        if lang == "hi":
+            return self.chapter_group_hi or self.chapter_group_en
+        return self.chapter_group_en or self.chapter_group_hi
 
 
 class Subtopic(UUIDPrimaryKeyMixin, TimestampMixin, Base):
@@ -167,3 +187,33 @@ class Subtopic(UUIDPrimaryKeyMixin, TimestampMixin, Base):
         if lang == "hi":
             return self.summary_hi or self.summary or self.summary_en
         return self.summary_en or self.summary or self.summary_hi
+
+
+class TopicExtractionBatch(UUIDPrimaryKeyMixin, TimestampMixin, Base):
+    """Persistent checkpoint for batch-based topic extraction and partial-failure resume."""
+
+    __tablename__ = "topic_extraction_batches"
+    __table_args__ = (
+        UniqueConstraint("material_id", "batch_index", "fingerprint", name="uq_topic_extract_batch"),
+    )
+
+    user_id: Mapped[str] = mapped_column(
+        String(36),
+        ForeignKey("users.id", ondelete="CASCADE"),
+        nullable=False,
+        index=True,
+    )
+    material_id: Mapped[str] = mapped_column(
+        String(36),
+        ForeignKey("study_materials.id", ondelete="CASCADE"),
+        nullable=False,
+        index=True,
+    )
+    batch_index: Mapped[int] = mapped_column(Integer, nullable=False)
+    total_batches: Mapped[int] = mapped_column(Integer, nullable=False)
+    fingerprint: Mapped[str] = mapped_column(String(64), nullable=False)
+    chunk_ids: Mapped[list[str]] = mapped_column(JSON, nullable=False)
+    status: Mapped[str] = mapped_column(String(20), nullable=False, default="pending")
+    extracted_payload: Mapped[list[dict] | None] = mapped_column(JSON, nullable=True)
+    error_message: Mapped[str | None] = mapped_column(Text, nullable=True)
+    attempts: Mapped[int] = mapped_column(Integer, nullable=False, default=0)

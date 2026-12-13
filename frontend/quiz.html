@@ -4,7 +4,7 @@
   <meta charset="UTF-8">
   <meta name="viewport" content="width=device-width, initial-scale=1.0">
   <title>Practice Lab — ConceptIQ</title>
-  <link rel="stylesheet" href="style.css">
+  <link rel="stylesheet" href="style.css?v=20261212">
 </head>
 <body class="auth-checking">
   <div class="app-shell topics-shell practice-shell">
@@ -59,122 +59,211 @@
             <h1 class="page-title" style="color:#173D35;" data-i18n="prac_title">✍️ Practice Lab</h1>
             <p class="page-subtitle" data-i18n="prac_subtitle">Explain concepts in your own words and inspect feedback immediately.</p>
           </div>
-          <a id="practice-concept-map-link" href="topics.html" class="btn btn-secondary btn-sm" data-i18n="prac_back_map">← Back to Concept Map</a>
+          <div style="display:flex; gap:8px; align-items:center; flex-wrap:wrap;">
+            <button type="button" id="change-practice-mode-btn" class="btn btn-secondary btn-sm hidden" data-i18n="prac_change_mode">← Switch Practice Mode</button>
+            <a id="practice-concept-map-link" href="topics.html" class="btn btn-secondary btn-sm" data-i18n="prac_back_map">← Back to Concept Map</a>
+          </div>
         </div>
 
-        <!-- Practice Context Bar -->
-        <section class="card" style="margin-bottom:20px; padding:16px 20px;">
-          <form id="practice-setup-form" style="display:grid; grid-template-columns: repeat(auto-fit, minmax(210px, 1fr)); gap:12px; align-items:end;">
-            <div>
-              <label class="form-label" for="practice-material-select" data-i18n="label_study_material">Study Material</label>
-              <select id="practice-material-select" class="select">
-                <option value="" data-i18n="prac_select_mat">Select material</option>
-              </select>
-            </div>
+        <!-- Mode Selection Cards (Default initial view) -->
+        <section id="practice-mode-selector" style="margin-bottom:22px;">
+          <p class="text-sm muted" style="margin-bottom:16px;" data-i18n="prac_choose_mode_sub">Choose how you want to practise today — open-ended explanations or timed multiple-choice quiz sets.</p>
+          <div class="practice-mode-grid">
+            <article class="card practice-mode-card practice-mode-card-qa" data-select-mode="qa">
+              <div class="practice-mode-card-top">
+                <span class="practice-mode-icon practice-mode-icon-green" aria-hidden="true">✍️</span>
+                <span class="badge badge-green">AI Feedback</span>
+              </div>
+              <h2 class="practice-mode-title" data-i18n="prac_mode_qa_title">Question–Answer</h2>
+              <p class="practice-mode-desc" data-i18n="prac_mode_qa_desc">Answer questions in your own words and get AI-powered evaluation.</p>
+              <button type="button" id="choose-mode-qa-btn" class="btn btn-primary" data-i18n="prac_mode_qa_cta">Start Practising</button>
+            </article>
 
-            <div>
-              <label class="form-label" for="practice-topic-select" data-i18n="label_topic">Topic</label>
-              <select id="practice-topic-select" class="select">
-                <option value="" data-i18n="label_all_topics">All topics</option>
-              </select>
-            </div>
-
-            <div>
-              <label class="form-label" for="practice-difficulty-select" data-i18n="label_difficulty">Difficulty</label>
-              <select id="practice-difficulty-select" class="select">
-                <option value="adaptive" data-i18n="diff_adaptive">Adaptive</option>
-                <option value="easy" data-i18n="diff_easy">Easy</option>
-                <option value="medium" data-i18n="diff_medium">Medium</option>
-                <option value="hard" data-i18n="diff_hard">Hard</option>
-              </select>
-            </div>
-
-            <div>
-              <label class="form-label" for="practice-type-select" data-i18n="label_question_type">Question Type</label>
-              <select id="practice-type-select" class="select">
-                <option value="concept_explanation" data-i18n="qtype_concept_explanation">Concept Explanation</option>
-                <option value="application" data-i18n="qtype_application">Application</option>
-                <option value="comparison" data-i18n="qtype_comparison">Comparison</option>
-                <option value="scenario_based" data-i18n="qtype_scenario_based">Scenario-Based</option>
-              </select>
-            </div>
-
-            <div>
-              <label class="form-label" for="practice-language-select" data-i18n="label_language">Language</label>
-              <select id="practice-language-select" class="select" data-sync-language="true">
-                <option value="en" data-i18n="lang_en">English</option>
-                <option value="hi" data-i18n="lang_hi">Hindi (हिन्दी)</option>
-              </select>
-            </div>
-
-            <div>
-              <button type="submit" id="get-question-btn" class="btn btn-primary" style="width:100%;" data-i18n="prac_get_q">Get Question</button>
-            </div>
-          </form>
-          <div id="practice-context-status" style="margin-top:10px;"></div>
+            <article class="card practice-mode-card practice-mode-card-quiz" data-select-mode="quiz">
+              <div class="practice-mode-card-top">
+                <span class="practice-mode-icon practice-mode-icon-orange" aria-hidden="true">🎯</span>
+                <span class="badge badge-orange">10 MCQs · Max 5 Sets</span>
+              </div>
+              <h2 class="practice-mode-title" data-i18n="prac_mode_quiz_title">Quiz Mode</h2>
+              <p class="practice-mode-desc" data-i18n="prac_mode_quiz_desc">Test your understanding through multiple-choice questions.</p>
+              <button type="button" id="choose-mode-quiz-btn" class="btn btn-orange" data-i18n="prac_mode_quiz_cta">Start Quiz</button>
+            </article>
+          </div>
         </section>
 
-        <!-- Main Practice Workspace: Question/Answer + Evaluation Result -->
-        <section class="grid-split" style="margin-bottom:20px;">
-          <div class="card">
-            <div style="display:flex; justify-content:space-between; align-items:center; gap:10px; flex-wrap:wrap; margin-bottom:12px;">
-              <span class="eyebrow" style="margin-bottom:0;" data-i18n="prac_question_eyebrow">Question</span>
-              <div id="question-meta-badges" style="display:flex; gap:8px; flex-wrap:wrap;"></div>
-            </div>
-
-            <div id="question-area" style="margin-bottom:18px;">
-              <div class="empty-state">
-                <span class="icon-box icon-box-green">✍️</span>
-                <h4 data-i18n="prac_ready_title">Ready for practice</h4>
-                <p data-i18n-html="prac_ready_sub_html">Choose a study material above and click <strong>Get Question</strong>.</p>
-              </div>
-            </div>
-
-            <form id="practice-answer-form" novalidate>
-              <div class="form-group">
-                <label class="form-label" for="practice-answer-input" data-i18n="prac_your_answer">Your Answer</label>
-                <textarea id="practice-answer-input" class="textarea" placeholder="Explain your reasoning clearly in your own words..." data-i18n-placeholder="prac_answer_ph" rows="5"></textarea>
-                <span id="answer-error" class="form-error hidden"></span>
+        <!-- Mode 1: Question–Answer Workspace (Preserved existing UX) -->
+        <div id="practice-qa-workspace" class="hidden">
+          <!-- Practice Context Bar -->
+          <section class="card" style="margin-bottom:20px; padding:16px 20px;">
+            <form id="practice-setup-form" style="display:grid; grid-template-columns: repeat(auto-fit, minmax(210px, 1fr)); gap:12px; align-items:end;">
+              <div>
+                <label class="form-label" for="practice-material-select" data-i18n="label_study_material">Study Material</label>
+                <select id="practice-material-select" class="select">
+                  <option value="" data-i18n="prac_select_mat">Select material</option>
+                </select>
               </div>
 
-              <div style="display:flex; gap:10px; flex-wrap:wrap; align-items:center;">
-                <button type="submit" id="submit-answer-btn" class="btn btn-primary" disabled data-i18n="prac_submit_btn">Submit Answer</button>
-                <button type="button" id="next-question-btn" class="btn btn-orange hidden" data-i18n="prac_next_q">Next Question →</button>
-                <button type="button" id="practise-again-btn" class="btn btn-secondary hidden" data-i18n="prac_again_btn">Practise Again</button>
+              <div>
+                <label class="form-label" for="practice-topic-select" data-i18n="label_topic">Topic</label>
+                <select id="practice-topic-select" class="select">
+                  <option value="" data-i18n="label_all_topics">All topics</option>
+                </select>
+              </div>
+
+              <div>
+                <label class="form-label" for="practice-difficulty-select" data-i18n="label_difficulty">Difficulty</label>
+                <select id="practice-difficulty-select" class="select">
+                  <option value="adaptive" data-i18n="diff_adaptive">Adaptive</option>
+                  <option value="easy" data-i18n="diff_easy">Easy</option>
+                  <option value="medium" data-i18n="diff_medium">Medium</option>
+                  <option value="hard" data-i18n="diff_hard">Hard</option>
+                </select>
+              </div>
+
+              <div>
+                <label class="form-label" for="practice-type-select" data-i18n="label_question_type">Question Type</label>
+                <select id="practice-type-select" class="select">
+                  <option value="concept_explanation" data-i18n="qtype_concept_explanation">Concept Explanation</option>
+                  <option value="application" data-i18n="qtype_application">Application</option>
+                  <option value="comparison" data-i18n="qtype_comparison">Comparison</option>
+                  <option value="scenario_based" data-i18n="qtype_scenario_based">Scenario-Based</option>
+                </select>
+              </div>
+
+              <div>
+                <label class="form-label" for="practice-language-select" data-i18n="label_language">Language</label>
+                <select id="practice-language-select" class="select" data-sync-language="true">
+                  <option value="en" data-i18n="lang_en">English</option>
+                  <option value="hi" data-i18n="lang_hi">Hindi (हिन्दी)</option>
+                </select>
+              </div>
+
+              <div>
+                <button type="submit" id="get-question-btn" class="btn btn-primary" style="width:100%;" data-i18n="prac_get_q">Get Question</button>
               </div>
             </form>
-          </div>
+            <div id="practice-context-status" style="margin-top:10px;"></div>
+          </section>
 
-          <!-- Evaluation Result Panel -->
-          <aside class="card">
-            <h2 style="font-size:17px; margin-bottom:14px;" data-i18n="prac_eval_result">Evaluation Result</h2>
-            <div id="practice-feedback-container">
-              <div class="empty-state">
-                <span class="icon-box icon-box-orange">🎯</span>
-                <h4 data-i18n="prac_awaiting_title">Awaiting your answer</h4>
-                <p data-i18n="prac_awaiting_sub">Submit an answer to inspect your score, correct points, missing points, misconception check, feedback, and source citation.</p>
+          <!-- Main Practice Workspace: Question/Answer + Evaluation Result -->
+          <section class="grid-split" style="margin-bottom:20px;">
+            <div class="card">
+              <div style="display:flex; justify-content:space-between; align-items:center; gap:10px; flex-wrap:wrap; margin-bottom:12px;">
+                <span class="eyebrow" style="margin-bottom:0;" data-i18n="prac_question_eyebrow">Question</span>
+                <div id="question-meta-badges" style="display:flex; gap:8px; flex-wrap:wrap;"></div>
               </div>
-            </div>
-          </aside>
-        </section>
 
-        <!-- Session Question List -->
-        <section class="card">
-          <div style="display:flex; justify-content:space-between; align-items:center; margin-bottom:12px;">
-            <h2 style="font-size:17px;" data-i18n="prac_session_q">Session Questions</h2>
-            <span id="session-count-badge" class="badge badge-neutral">0 in session</span>
-          </div>
-          <div id="session-questions-list">
-            <p class="text-sm muted" data-i18n="prac_session_empty">Questions you generate in this session stay listed here so you can review them anytime.</p>
-          </div>
-        </section>
+              <div id="question-area" style="margin-bottom:18px;">
+                <div class="empty-state">
+                  <span class="icon-box icon-box-green">✍️</span>
+                  <h4 data-i18n="prac_ready_title">Ready for practice</h4>
+                  <p data-i18n-html="prac_ready_sub_html">Choose a study material above and click <strong>Get Question</strong>.</p>
+                </div>
+              </div>
+
+              <form id="practice-answer-form" novalidate>
+                <div class="form-group">
+                  <label class="form-label" for="practice-answer-input" data-i18n="prac_your_answer">Your Answer</label>
+                  <textarea id="practice-answer-input" class="textarea" placeholder="Explain your reasoning clearly in your own words..." data-i18n-placeholder="prac_answer_ph" rows="5"></textarea>
+                  <span id="answer-error" class="form-error hidden"></span>
+                </div>
+
+                <div style="display:flex; gap:10px; flex-wrap:wrap; align-items:center;">
+                  <button type="submit" id="submit-answer-btn" class="btn btn-primary" disabled data-i18n="prac_submit_btn">Submit Answer</button>
+                  <button type="button" id="next-question-btn" class="btn btn-orange hidden" data-i18n="prac_next_q">Next Question →</button>
+                  <button type="button" id="practise-again-btn" class="btn btn-secondary hidden" data-i18n="prac_again_btn">Practise Again</button>
+                </div>
+              </form>
+            </div>
+
+            <!-- Evaluation Result Panel -->
+            <aside class="card">
+              <h2 style="font-size:17px; margin-bottom:14px;" data-i18n="prac_eval_result">Evaluation Result</h2>
+              <div id="practice-feedback-container">
+                <div class="empty-state">
+                  <span class="icon-box icon-box-orange">🎯</span>
+                  <h4 data-i18n="prac_awaiting_title">Awaiting your answer</h4>
+                  <p data-i18n="prac_awaiting_sub">Submit an answer to inspect your score, correct points, missing points, misconception check, feedback, and source citation.</p>
+                </div>
+              </div>
+            </aside>
+          </section>
+
+          <!-- Session Question List -->
+          <section class="card">
+            <div style="display:flex; justify-content:space-between; align-items:center; margin-bottom:12px;">
+              <h2 style="font-size:17px;" data-i18n="prac_session_q">Session Questions</h2>
+              <span id="session-count-badge" class="badge badge-neutral">0 in session</span>
+            </div>
+            <div id="session-questions-list">
+              <p class="text-sm muted" data-i18n="prac_session_empty">Questions you generate in this session stay listed here so you can review them anytime.</p>
+            </div>
+          </section>
+        </div>
+
+        <!-- Mode 2: Quiz Mode Workspace -->
+        <div id="practice-quiz-workspace" class="hidden">
+          <section class="card" style="margin-bottom:20px; padding:18px 20px;">
+            <div style="display:flex; justify-content:space-between; align-items:center; gap:10px; flex-wrap:wrap; margin-bottom:14px;">
+              <h2 style="font-size:17px; color:#173D35; margin:0;" data-i18n="quiz_setup_title">MCQ Quiz Setup</h2>
+              <div id="quiz-budget-badges" style="display:flex; gap:8px; flex-wrap:wrap;"></div>
+            </div>
+
+            <form id="quiz-setup-form" style="display:grid; grid-template-columns: repeat(auto-fit, minmax(210px, 1fr)); gap:12px; align-items:end;">
+              <div>
+                <label class="form-label" for="quiz-material-select" data-i18n="label_study_material">Study Material</label>
+                <select id="quiz-material-select" class="select">
+                  <option value="" data-i18n="prac_select_mat">Select material</option>
+                </select>
+              </div>
+
+              <div>
+                <label class="form-label" for="quiz-topic-select" data-i18n="label_topic">Topic</label>
+                <select id="quiz-topic-select" class="select">
+                  <option value="" data-i18n="label_all_topics">All topics</option>
+                </select>
+              </div>
+
+              <div>
+                <label class="form-label" for="quiz-language-select" data-i18n="label_language">Language</label>
+                <select id="quiz-language-select" class="select" data-sync-language="true">
+                  <option value="en" data-i18n="lang_en">English</option>
+                  <option value="hi" data-i18n="lang_hi">Hindi (हिन्दी)</option>
+                </select>
+              </div>
+
+              <div>
+                <button type="submit" id="quiz-generate-btn" class="btn btn-primary" style="width:100%;" data-i18n="quiz_generate_btn">Generate Quiz Set</button>
+              </div>
+            </form>
+
+            <div id="quiz-focus-row" class="hidden" style="margin-top:12px;">
+              <label style="display:inline-flex; align-items:center; gap:8px; font-size:13px; cursor:pointer;">
+                <input type="checkbox" id="quiz-focus-weak-checkbox" checked>
+                <span data-i18n="quiz_focus_weak_opt">Prioritize weak topics from previous quiz sets</span>
+              </label>
+            </div>
+            <div id="quiz-context-status" style="margin-top:10px;"></div>
+          </section>
+
+          <!-- Main Active Quiz Area (Empty / Generating / Question Runner / Result Review) -->
+          <section id="quiz-stage-card" class="card" style="margin-bottom:20px;"></section>
+
+          <!-- Per-Material Quiz History -->
+          <section class="card">
+            <div style="display:flex; justify-content:space-between; align-items:center; gap:10px; flex-wrap:wrap; margin-bottom:12px;">
+              <h2 style="font-size:17px; color:#173D35; margin:0;" data-i18n="quiz_history_hdr">Quiz History</h2>
+            </div>
+            <div id="quiz-history-list"></div>
+          </section>
+        </div>
       </main>
     </div>
   </div>
 
-  <script src="js/api.js"></script>
-  <script src="js/i18n.js"></script>
-  <script src="js/ui.js"></script>
-  <script src="js/quiz.js"></script>
+  <script src="js/api.js?v=20261212"></script>
+  <script src="js/i18n.js?v=20261212"></script>
+  <script src="js/ui.js?v=20261212"></script>
+  <script src="js/quiz.js?v=20261212"></script>
 </body>
 </html>

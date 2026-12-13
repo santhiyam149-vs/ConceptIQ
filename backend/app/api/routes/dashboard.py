@@ -137,6 +137,10 @@ def get_dashboard(
                 material_title=rem.material_title,
                 topic_id=rem.topic_id,
                 topic_name=rem.topic_name,
+                subtopic_id=rem.subtopic_id,
+                subtopic_name=rem.subtopic_name,
+                target_scope=rem.target_scope,  # type: ignore[arg-type]
+                source_pages=rem.source_pages,
                 recommended_date=rem.recommended_date,
                 status=rem.status,  # type: ignore[arg-type]
                 priority=rem.priority,  # type: ignore[arg-type]

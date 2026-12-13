@@ -11,12 +11,12 @@ from app.models.base import TimestampMixin, UUIDPrimaryKeyMixin
 
 if TYPE_CHECKING:
     from app.models.material import StudyMaterial
-    from app.models.topic import Topic
+    from app.models.topic import Subtopic, Topic
     from app.models.user import User
 
 
 class Revision(UUIDPrimaryKeyMixin, TimestampMixin, Base):
-    """Represents a scheduled revision reminder for a topic."""
+    """Represents a scheduled revision reminder for a material, topic/section, or subtopic."""
 
     __tablename__ = "revisions"
 
@@ -32,11 +32,29 @@ class Revision(UUIDPrimaryKeyMixin, TimestampMixin, Base):
         nullable=False,
         index=True,
     )
-    topic_id: Mapped[str] = mapped_column(
+    topic_id: Mapped[str | None] = mapped_column(
         String(36),
         ForeignKey("topics.id", ondelete="CASCADE"),
-        nullable=False,
+        nullable=True,
         index=True,
+    )
+    subtopic_id: Mapped[str | None] = mapped_column(
+        String(36),
+        ForeignKey("subtopics.id", ondelete="CASCADE"),
+        nullable=True,
+        index=True,
+    )
+    target_scope: Mapped[str] = mapped_column(
+        String(20),
+        nullable=False,
+        default="topic",
+        server_default="topic",
+    )
+    source: Mapped[str] = mapped_column(
+        String(20),
+        nullable=False,
+        default="auto",
+        server_default="auto",
     )
     status: Mapped[str] = mapped_column(String(30), nullable=False, default="pending")
     priority: Mapped[str] = mapped_column(String(20), nullable=False, default="medium")
@@ -52,7 +70,8 @@ class Revision(UUIDPrimaryKeyMixin, TimestampMixin, Base):
         "StudyMaterial",
         back_populates="revisions",
     )
-    topic: Mapped["Topic"] = relationship(
+    topic: Mapped["Topic | None"] = relationship(
         "Topic",
         back_populates="revisions",
     )
+    subtopic: Mapped["Subtopic | None"] = relationship("Subtopic")

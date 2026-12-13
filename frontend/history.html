@@ -57,7 +57,7 @@
         <div class="page-header" style="margin-bottom:18px;">
           <div>
             <h1 class="page-title" style="color:#173D35;" data-i18n="hist_title">🕘 My Learning Journey</h1>
-            <p class="page-subtitle" data-i18n="hist_subtitle">Review your previous conversations, practice answers, revisions, and uploaded materials.</p>
+            <p class="page-subtitle" data-i18n="hist_subtitle">Review your previous conversations, practice answers, and scheduled revisions.</p>
           </div>
         </div>
 
@@ -79,11 +79,22 @@
             <button type="button" class="tab-btn" data-history-type="ask" data-i18n="nav_ask">Ask Your Notes</button>
             <button type="button" class="tab-btn" data-history-type="practice" data-i18n="nav_quiz">Practice Lab</button>
             <button type="button" class="tab-btn" data-history-type="revision" data-i18n="nav_revision">Revision Planner</button>
-            <button type="button" class="tab-btn" data-history-type="upload" data-i18n="nav_upload">My Library</button>
           </div>
         </section>
 
-        <!-- Date-Grouped Activity List + Complete Record Viewer -->
+        <!-- Collapsible Pinned Activities Section -->
+        <section id="history-pinned-section" class="card hist-pinned-card hidden" aria-label="Pinned activities">
+          <div class="hist-pinned-header">
+            <div style="display:flex; align-items:center; gap:8px; flex-wrap:wrap;">
+              <h2 style="font-size:16px; color:#173D35;" data-i18n="hist_pinned_hdr">📌 Pinned Activities</h2>
+              <span id="history-pinned-count" class="badge badge-orange">0</span>
+            </div>
+            <button type="button" id="history-pinned-toggle" class="btn btn-secondary btn-sm" aria-expanded="true" data-i18n="hist_collapse">Collapse</button>
+          </div>
+          <div id="history-pinned-body" class="hist-pinned-grid"></div>
+        </section>
+
+        <!-- Material & Date-Grouped Activity List + Complete Record Viewer -->
         <section class="grid-split">
           <div class="card">
             <h2 style="font-size:17px; margin-bottom:14px;" data-i18n="hist_prev_activity">Previous Activity</h2>

@@ -10,8 +10,10 @@ from app.models.base import TimestampMixin, UUIDPrimaryKeyMixin
 
 if TYPE_CHECKING:
     from app.models.ask import AskConversation
+    from app.models.history_pin import HistoryPin
     from app.models.material import StudyMaterial
     from app.models.practice import PracticeAttempt, PracticeQuestion
+    from app.models.quiz import QuizAttempt, QuizSet
     from app.models.revision import Revision
     from app.models.topic import Topic
 
@@ -60,6 +62,24 @@ class User(UUIDPrimaryKeyMixin, TimestampMixin, Base):
     )
     ask_conversations: Mapped[list["AskConversation"]] = relationship(
         "AskConversation",
+        back_populates="user",
+        cascade="all, delete-orphan",
+        passive_deletes=True,
+    )
+    quiz_sets: Mapped[list["QuizSet"]] = relationship(
+        "QuizSet",
+        back_populates="user",
+        cascade="all, delete-orphan",
+        passive_deletes=True,
+    )
+    quiz_attempts: Mapped[list["QuizAttempt"]] = relationship(
+        "QuizAttempt",
+        back_populates="user",
+        cascade="all, delete-orphan",
+        passive_deletes=True,
+    )
+    history_pins: Mapped[list["HistoryPin"]] = relationship(
+        "HistoryPin",
         back_populates="user",
         cascade="all, delete-orphan",
         passive_deletes=True,

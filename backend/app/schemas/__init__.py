@@ -22,8 +22,10 @@ from app.schemas.dashboard import (
 from app.schemas.health import HealthResponse
 from app.schemas.history import (
     HistoryAskMessageTurn,
+    HistoryDeleteResponse,
     HistoryItemResponse,
     HistoryListResponse,
+    HistoryPinResponse,
 )
 from app.schemas.material import (
     MaterialChunkResponse,
@@ -39,12 +41,26 @@ from app.schemas.practice import (
     PracticeQuestionRequest,
     PracticeQuestionResponse,
 )
+from app.schemas.quiz import (
+    QuizAnswerSubmission,
+    QuizAttemptResultResponse,
+    QuizMaterialSummaryResponse,
+    QuizQuestionPublicResponse,
+    QuizQuestionReviewResponse,
+    QuizSetCreateRequest,
+    QuizSetResponse,
+    QuizSetSummaryItem,
+    QuizSubmitRequest,
+    QuizWeakTopicResponse,
+)
 from app.schemas.retrieval import (
     RetrievalSearchRequest,
     RetrievalSearchResponse,
     RetrievedPassageResponse,
 )
 from app.schemas.revision import (
+    RevisionCreateRequest,
+    RevisionDeleteResponse,
     RevisionListResponse,
     RevisionRescheduleRequest,
     RevisionResponse,
@@ -54,6 +70,8 @@ from app.schemas.topic import (
     TopicExtractRequest,
     TopicExtractResponse,
     TopicListResponse,
+    TopicMapAnalyzeRequest,
+    TopicMapAnalyzeResponse,
     TopicResponse,
 )
 
@@ -68,8 +86,10 @@ __all__ = [
     "DashboardTopicItem",
     "HealthResponse",
     "HistoryAskMessageTurn",
+    "HistoryDeleteResponse",
     "HistoryItemResponse",
     "HistoryListResponse",
+    "HistoryPinResponse",
     "LoginRequest",
     "LogoutResponse",
     "MaterialChunkResponse",
@@ -81,11 +101,23 @@ __all__ = [
     "PracticeEvaluateResponse",
     "PracticeQuestionRequest",
     "PracticeQuestionResponse",
+    "QuizAnswerSubmission",
+    "QuizAttemptResultResponse",
+    "QuizMaterialSummaryResponse",
+    "QuizQuestionPublicResponse",
+    "QuizQuestionReviewResponse",
+    "QuizSetCreateRequest",
+    "QuizSetResponse",
+    "QuizSetSummaryItem",
+    "QuizSubmitRequest",
+    "QuizWeakTopicResponse",
     "RegisterRequest",
     "RegisterResponse",
     "RetrievalSearchRequest",
     "RetrievalSearchResponse",
     "RetrievedPassageResponse",
+    "RevisionCreateRequest",
+    "RevisionDeleteResponse",
     "RevisionListResponse",
     "RevisionRescheduleRequest",
     "RevisionResponse",
@@ -94,6 +126,8 @@ __all__ = [
     "TopicExtractRequest",
     "TopicExtractResponse",
     "TopicListResponse",
+    "TopicMapAnalyzeRequest",
+    "TopicMapAnalyzeResponse",
     "TopicResponse",
     "UserResponse",
 ]

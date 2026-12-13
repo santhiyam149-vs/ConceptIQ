@@ -333,19 +333,80 @@
       return request(`/topics/${encodeURIComponent(topicId)}${qs}`);
     },
 
+    extractTopics({ materialId, language, force = false }) {
+      return request('/topics/extract', {
+        method: 'POST',
+        body: JSON.stringify({
+          material_id: materialId,
+          language: language || getPreferredLanguage(),
+          force: Boolean(force)
+        }),
+        timeoutMs: 180000
+      });
+    },
+
+    analyzeTopicMap({ materialId, language, force = false }) {
+      return request('/topics/analyze-map', {
+        method: 'POST',
+        body: JSON.stringify({
+          material_id: materialId,
+          language: language || getPreferredLanguage(),
+          force: Boolean(force)
+        }),
+        timeoutMs: 90000
+      });
+    },
+
     // Practice / Quiz
     generateQuestion(payload) {
       return request('/practice/question', {
         method: 'POST',
-        body: JSON.stringify(payload)
+        body: JSON.stringify(payload),
+        timeoutMs: 60000
       });
     },
 
     submitAnswer(payload) {
       return request('/practice/evaluate', {
         method: 'POST',
+        body: JSON.stringify(payload),
+        timeoutMs: 60000
+      });
+    },
+
+    getQuizSummary({ materialId, language } = {}) {
+      const qs = new URLSearchParams();
+      if (materialId) qs.set('material_id', materialId);
+      const lang = language || getPreferredLanguage();
+      if (lang) qs.set('language', lang);
+      return request(`/practice/quiz/summary?${qs.toString()}`);
+    },
+
+    createQuizSet(payload) {
+      return request('/practice/quiz/sets', {
+        method: 'POST',
+        body: JSON.stringify(payload),
+        timeoutMs: 90000
+      });
+    },
+
+    getQuizSet(quizSetId, language) {
+      const lang = language || getPreferredLanguage();
+      const qs = lang ? `?language=${encodeURIComponent(lang)}` : '';
+      return request(`/practice/quiz/sets/${encodeURIComponent(quizSetId)}${qs}`);
+    },
+
+    submitQuizSet(quizSetId, payload) {
+      return request(`/practice/quiz/sets/${encodeURIComponent(quizSetId)}/submit`, {
+        method: 'POST',
         body: JSON.stringify(payload)
       });
+    },
+
+    getQuizResult(quizSetId, language) {
+      const lang = language || getPreferredLanguage();
+      const qs = lang ? `?language=${encodeURIComponent(lang)}` : '';
+      return request(`/practice/quiz/sets/${encodeURIComponent(quizSetId)}/result${qs}`);
     },
 
     // Revision Planner
@@ -357,6 +418,15 @@
       if (lang) qs.set('language', lang);
       const suffix = qs.toString() ? `?${qs.toString()}` : '';
       return request(`/revisions${suffix}`);
+    },
+
+    createRevision(payload, language) {
+      const lang = language || getPreferredLanguage();
+      const qs = lang ? `?language=${encodeURIComponent(lang)}` : '';
+      return request(`/revisions${qs}`, {
+        method: 'POST',
+        body: JSON.stringify(payload)
+      });
     },
 
     completeRevision(revisionId, language) {
@@ -376,11 +446,18 @@
       });
     },
 
+    deleteRevision(revisionId) {
+      return request(`/revisions/${encodeURIComponent(revisionId)}`, {
+        method: 'DELETE'
+      });
+    },
+
     // Ask from Notes
     askFromNotes(payload) {
       return request('/ask', {
         method: 'POST',
-        body: JSON.stringify(payload)
+        body: JSON.stringify(payload),
+        timeoutMs: 60000
       });
     },
 
@@ -394,6 +471,24 @@
       if (lang) qs.set('language', lang);
       const suffix = qs.toString() ? `?${qs.toString()}` : '';
       return request(`/history${suffix}`);
+    },
+
+    pinHistoryItem(activityType, itemId) {
+      return request(`/history/${encodeURIComponent(activityType)}/${encodeURIComponent(itemId)}/pin`, {
+        method: 'POST'
+      });
+    },
+
+    unpinHistoryItem(activityType, itemId) {
+      return request(`/history/${encodeURIComponent(activityType)}/${encodeURIComponent(itemId)}/pin`, {
+        method: 'DELETE'
+      });
+    },
+
+    deleteHistoryItem(activityType, itemId) {
+      return request(`/history/${encodeURIComponent(activityType)}/${encodeURIComponent(itemId)}`, {
+        method: 'DELETE'
+      });
     }
   };
 

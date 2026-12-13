@@ -275,11 +275,10 @@ document.addEventListener('DOMContentLoaded', async () => {
       ? await API.uploadPdfMaterial({ file: selectedFile, title, language })
       : await API.uploadTextMaterial({ title, content, language });
 
-    stopProcessingProgress(progressTimer, res.ok);
-    submitBtn.disabled = false;
-    submitBtn.textContent = t('up_process_btn');
-
     if (!res.ok) {
+      stopProcessingProgress(progressTimer, false);
+      submitBtn.disabled = false;
+      submitBtn.textContent = t('up_process_btn');
       feedbackBanner.innerHTML = `
         <div class="status-banner status-banner-error" role="alert">
           <div>${res.networkError
@@ -291,21 +290,60 @@ document.addEventListener('DOMContentLoaded', async () => {
       return;
     }
 
+    const materialId = res.data && res.data.id ? String(res.data.id) : '';
+    if (materialId) {
+      API.setSelectedMaterialId(materialId);
+    }
+    try { localStorage.setItem('conceptiq_last_activity_at', String(Date.now())); } catch (_) {}
+
+    // Automatically run topic extraction after upload succeeds while keeping material saved if AI fails
+    submitBtn.textContent = t('up_extracting_btn');
+    progressLabel.textContent = t('up_progress_extracting');
+    progressBar.style.width = '78%';
+    progressPct.textContent = '78%';
+
+    const extractRes = materialId
+      ? await API.extractTopics({ materialId, language })
+      : { ok: false, error: 'Missing material ID.' };
+
+    stopProcessingProgress(progressTimer, true);
+    submitBtn.disabled = false;
+    submitBtn.textContent = t('up_process_btn');
+
     form.reset();
     langSelect.value = API.getPreferredLanguage();
     setSelectedFile(null);
     charCountEl.textContent = `0 ${t('up_chars')}`;
-    if (res.data && res.data.id) {
-      API.setSelectedMaterialId(res.data.id);
-    }
-    try { localStorage.setItem('conceptiq_last_activity_at', String(Date.now())); } catch (_) {}
 
-    feedbackBanner.innerHTML = `
-      <div class="status-banner status-banner-success" role="status">
-        <div>${t('up_added_banner_html')}</div>
-      </div>
-    `;
-    showToast(t('up_toast_added'), 'success');
+    if (extractRes.ok) {
+      feedbackBanner.innerHTML = `
+        <div class="status-banner status-banner-success" role="status">
+          <div>${t('up_added_banner_html')}</div>
+        </div>
+      `;
+      showToast(t('up_toast_added'), 'success');
+    } else {
+      const reason = extractRes.networkError
+        ? t('err_service_unavailable')
+        : (extractRes.error || '');
+      const mapHref = materialId
+        ? `topics.html?materialId=${encodeURIComponent(materialId)}`
+        : 'topics.html';
+      feedbackBanner.innerHTML = `
+        <div class="status-banner" role="status" style="background:var(--orange-light); border:1px solid var(--orange-border); color:#9A3412;">
+          <div style="display:flex; justify-content:space-between; align-items:center; gap:12px; flex-wrap:wrap;">
+            <div>
+              <strong>${escapeHtml(t('up_added_partial_prefix'))}</strong>
+              ${reason ? `<span>${escapeHtml(reason)}</span> ` : ''}
+              <span>${escapeHtml(t('up_added_partial_suffix'))}</span>
+            </div>
+            <a href="${mapHref}" class="btn btn-secondary btn-sm">${escapeHtml(t('up_open_concept_map'))}</a>
+          </div>
+        </div>
+      `;
+      showToast(t('up_toast_partial'), 'info');
+    }
+
     await loadMaterials();
   });
 

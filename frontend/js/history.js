@@ -1,10 +1,11 @@
 /**
  * ConceptIQ — My Learning Journey Archive Logic
- * Focused strictly on previous conversations, practice attempts, revisions, and material logs.
+ * Material-wise + local-date grouped history, persistent pinned activities,
+ * three-dot card actions (Pin, Share, Copy, Delete), and complete record viewer.
  */
 
 document.addEventListener('DOMContentLoaded', async () => {
-  const { t, escapeHtml, formatDate, initShell } = window.ConceptIQUI;
+  const { t, escapeHtml, formatDate, showToast, confirmDialog, initShell } = window.ConceptIQUI;
   const API = window.ConceptIQAPI;
 
   const CONV_STORAGE_PREFIX = 'conceptiq_ask_conv_';
@@ -12,13 +13,17 @@ document.addEventListener('DOMContentLoaded', async () => {
   const searchInput = document.getElementById('history-search');
   const materialFilter = document.getElementById('history-material-filter');
   const typeTabs = document.querySelectorAll('[data-history-type]');
+  const pinnedSection = document.getElementById('history-pinned-section');
+  const pinnedCountEl = document.getElementById('history-pinned-count');
+  const pinnedToggleBtn = document.getElementById('history-pinned-toggle');
+  const pinnedBodyEl = document.getElementById('history-pinned-body');
   const timelineEl = document.getElementById('history-timeline-container');
   const detailEl = document.getElementById('history-detail-panel');
   const askShortcut = document.getElementById('history-ask-shortcut');
 
   const params = new URLSearchParams(window.location.search);
   const urlType = (params.get('type') || 'all').toLowerCase();
-  const validTypes = ['all', 'ask', 'practice', 'revision', 'upload'];
+  const validTypes = ['all', 'ask', 'practice', 'revision'];
 
   let activeType = validTypes.includes(urlType) ? urlType : 'all';
   let activeMaterialId = params.get('materialId') || 'all';
@@ -27,26 +32,37 @@ document.addEventListener('DOMContentLoaded', async () => {
   let targetConversationId = params.get('conversationId') || '';
 
   let historyItems = [];
+  const knownActivityMaterials = new Map();
   let historyUnavailable = false;
-  let selectedId = null;
+  let selectedKey = null;
+  let openMenuKey = null;
+  let pinnedCollapsed = false;
 
   let authReady = false;
   const authUser = await initShell({
     onLanguageChange: () => {
-      if (!authReady) return;
       if (materialFilter && materialFilter.options.length > 0) {
         materialFilter.options[0].textContent = t('label_all_materials_lower');
       }
-      loadHistory();
+      if (authReady) loadHistory();
     }
   });
   if (!authUser) return;
   authReady = true;
 
+  function itemKey(item) {
+    return `${String(item.type || '').toLowerCase()}:${String(item.id || '')}`;
+  }
+
+  function findItemByKey(key) {
+    if (!key) return null;
+    return historyItems.find((it) => itemKey(it) === key) || null;
+  }
+
   // Sync initial active type tab button from URL query param
   typeTabs.forEach((btn) => {
-    const t = btn.getAttribute('data-history-type') || 'all';
-    const isActive = t === activeType;
+    const typeVal = btn.getAttribute('data-history-type') || 'all';
+    const isActive = typeVal === activeType;
     btn.classList.toggle('active', isActive);
     btn.setAttribute('aria-selected', String(isActive));
   });
@@ -68,9 +84,6 @@ document.addEventListener('DOMContentLoaded', async () => {
     const convId = (selectedItem && (selectedItem.conversation_id || selectedItem.thread_id))
       || targetConversationId
       || '';
-    const attemptId = (selectedItem && (selectedItem.attempt_id || (selectedItem.type === 'practice' || selectedItem.type === 'quiz' ? selectedItem.id : '')))
-      || targetAttemptId
-      || '';
 
     if (askShortcut) {
       askShortcut.href = buildUrl('ask.html', {
@@ -80,13 +93,12 @@ document.addEventListener('DOMContentLoaded', async () => {
       });
     }
 
+    // Keep clean filter params in URL without exposing conversation/attempt UUIDs
     try {
       const nextUrl = buildUrl('history.html', {
         type: activeType !== 'all' ? activeType : '',
         materialId: activeMaterialId !== 'all' ? activeMaterialId : '',
-        topicId: activeTopicFilterId || '',
-        conversationId: convId || '',
-        attemptId: attemptId || ''
+        topicId: activeTopicFilterId || ''
       });
       window.history.replaceState({}, '', nextUrl);
     } catch (_) {
@@ -119,17 +131,48 @@ document.addEventListener('DOMContentLoaded', async () => {
     }
   }
 
+  function localDateKey(isoString) {
+    if (!isoString) return '0000-00-00';
+    const d = new Date(isoString);
+    if (Number.isNaN(d.getTime())) return '0000-00-00';
+    const y = d.getFullYear();
+    const m = String(d.getMonth() + 1).padStart(2, '0');
+    const day = String(d.getDate()).padStart(2, '0');
+    return `${y}-${m}-${day}`;
+  }
+
   function dateGroupLabel(isoString) {
     if (!isoString) return t('hist_earlier');
     const d = new Date(isoString);
     if (Number.isNaN(d.getTime())) return t('hist_earlier');
     const now = new Date();
-    const today = new Date(now.getFullYear(), now.getMonth(), now.getDate()).getTime();
-    const target = new Date(d.getFullYear(), d.getMonth(), d.getDate()).getTime();
-    const diffDays = Math.round((today - target) / 86400000);
+    const todayStart = new Date(now.getFullYear(), now.getMonth(), now.getDate()).getTime();
+    const targetStart = new Date(d.getFullYear(), d.getMonth(), d.getDate()).getTime();
+    const diffDays = Math.round((todayStart - targetStart) / 86400000);
     if (diffDays === 0) return t('hist_today');
     if (diffDays === 1) return t('hist_yesterday');
-    return formatDate(isoString);
+    const lang = API.getPreferredLanguage();
+    return d.toLocaleDateString(lang === 'hi' ? 'hi-IN' : undefined, {
+      year: 'numeric',
+      month: 'long',
+      day: 'numeric'
+    });
+  }
+
+  function formatActivityTime(isoString) {
+    if (!isoString) return '';
+    const d = new Date(isoString);
+    if (Number.isNaN(d.getTime())) return '';
+    const lang = API.getPreferredLanguage();
+    return d.toLocaleTimeString(lang === 'hi' ? 'hi-IN' : undefined, {
+      hour: 'numeric',
+      minute: '2-digit'
+    });
+  }
+
+  function itemTimestampMs(item) {
+    const ms = item && item.created_at ? new Date(item.created_at).getTime() : 0;
+    return Number.isNaN(ms) ? 0 : ms;
   }
 
   function typeBadge(type) {
@@ -139,6 +182,314 @@ document.addEventListener('DOMContentLoaded', async () => {
     if (typeKey === 'revision') return `<span class="badge badge-orange">📅 ${escapeHtml(t('nav_revision'))}</span>`;
     if (typeKey === 'upload' || typeKey === 'material') return `<span class="badge badge-neutral">📚 ${escapeHtml(t('nav_upload'))}</span>`;
     return `<span class="badge badge-neutral">${escapeHtml(type || '')}</span>`;
+  }
+
+  function activitySummaryTitle(item) {
+    const typeKey = String(item.type || '').toLowerCase();
+    if (typeKey === 'ask') return item.question || item.title || t('nav_ask');
+    if (typeKey === 'practice' || typeKey === 'quiz') {
+      return item.question || item.topic_name || item.title || t('nav_quiz');
+    }
+    if (typeKey === 'revision') return item.topic_name || item.title || t('nav_revision');
+    return item.title || item.material_title || t('nav_upload');
+  }
+
+  function localizedRevisionStatus(status) {
+    const st = String(status || '').toLowerCase();
+    if (st === 'due_today') return t('rev_due_today');
+    if (st === 'scheduled') return t('rev_scheduled');
+    if (st === 'overdue') return t('rev_overdue');
+    if (st === 'completed') return t('rev_completed');
+    return status || '';
+  }
+
+  function localizedRevisionPriority(priority) {
+    const pr = String(priority || '').toLowerCase();
+    if (pr === 'high') return t('rev_prio_high');
+    if (pr === 'medium') return t('rev_prio_medium');
+    if (pr === 'low') return t('rev_prio_low');
+    return priority || '';
+  }
+
+  function hasCopyableActivityContent(item) {
+    if (!item) return false;
+    const typeKey = String(item.type || '').toLowerCase();
+    if (typeKey === 'ask') {
+      const hasTurnText = Array.isArray(item.messages) && item.messages.some(
+        (m) => (m && ((m.question || '').trim() || (m.answer || m.message || '').trim()))
+      );
+      return Boolean(hasTurnText || (item.question || '').trim() || (item.answer || '').trim());
+    }
+    if (typeKey === 'practice' || typeKey === 'quiz') {
+      return Boolean(
+        (item.question || item.prompt || '').trim()
+        || (item.user_answer || item.student_answer || item.answer || '').trim()
+        || (item.feedback || item.improvement_feedback || '').trim()
+        || typeof item.score === 'number'
+      );
+    }
+    if (typeKey === 'revision') {
+      const hasSectionOrDate = Boolean(
+        (item.section_label || item.topic_name || '').trim()
+        && (item.recommended_date || item.status || item.summary || item.priority)
+      );
+      return hasSectionOrDate;
+    }
+    return false;
+  }
+
+  function formatCopyText(item) {
+    const typeKey = String(item.type || '').toLowerCase();
+    const matLine = item.material_title ? `${t('label_study_material')}: ${item.material_title}` : '';
+
+    if (typeKey === 'ask') {
+      const turns = Array.isArray(item.messages) && item.messages.length
+        ? item.messages
+        : [{
+            question: item.question || '',
+            answer: item.answer || item.ai_answer || item.message || '',
+            citations: item.citations || ((item.source_reference || item.page_number)
+              ? [{ source_reference: item.source_reference || '', page_number: item.page_number ?? null, quote: item.supporting_quote || '' }]
+              : [])
+          }];
+
+      const headerLines = [];
+      if (matLine) headerLines.push(matLine);
+      if (item.topic_name) headerLines.push(`${t('hist_copy_topic_lbl')}: ${item.topic_name}`);
+
+      const body = turns
+        .map((m) => {
+          const turnLines = [];
+          if (m.question) turnLines.push(`${t('hist_lbl_question')}: ${m.question}`);
+          const ansText = m.covered === false ? (m.message || m.answer || '') : (m.answer || m.message || '');
+          if (ansText) turnLines.push(`${t('hist_copy_ai_ans_lbl')}: ${ansText}`);
+          const cits = Array.isArray(m.citations) ? m.citations : [];
+          const srcList = cits.map((c) => {
+            const ref = c.source_reference || '';
+            const pg = c.page_number !== undefined && c.page_number !== null && c.page_number !== ''
+              ? `${t('label_page')} ${c.page_number}`
+              : '';
+            if (ref && pg && !ref.includes(String(c.page_number))) return `${ref} (${pg})`;
+            return ref || pg;
+          }).filter(Boolean);
+          if (srcList.length) {
+            turnLines.push(`${t('hist_lbl_source_ref')}: ${Array.from(new Set(srcList)).join('; ')}`);
+          }
+          return turnLines.join('\n');
+        })
+        .filter(Boolean)
+        .join('\n\n');
+
+      return [...headerLines, body].filter(Boolean).join('\n\n').trim();
+    }
+
+    if (typeKey === 'practice' || typeKey === 'quiz') {
+      const lines = [];
+      if (matLine) lines.push(matLine);
+      if (item.topic_name) lines.push(`${t('hist_copy_topic_lbl')}: ${item.topic_name}`);
+      if (item.question || item.prompt) lines.push(`${t('hist_lbl_question')}: ${item.question || item.prompt}`);
+      const userAns = item.user_answer || item.student_answer || item.answer || '';
+      if (userAns) lines.push(`${t('hist_lbl_answer')}: ${userAns}`);
+      if (typeof item.score === 'number') lines.push(`${t('prac_score')}: ${Math.round(item.score)}%`);
+      const correctPts = Array.isArray(item.correct_points) ? item.correct_points.filter(Boolean) : [];
+      if (correctPts.length) {
+        lines.push(`${t('prac_correct_pts')}:\n${correctPts.map((pt) => `- ${pt}`).join('\n')}`);
+      }
+      const missingPts = Array.isArray(item.missing_points) ? item.missing_points.filter(Boolean) : [];
+      if (missingPts.length) {
+        lines.push(`${t('prac_missing_pts')}:\n${missingPts.map((pt) => `- ${pt}`).join('\n')}`);
+      }
+      const fb = item.feedback || item.improvement_feedback || '';
+      if (fb) lines.push(`${t('hist_lbl_feedback')}: ${fb}`);
+      const misc = item.misconception || item.misconception_detected || '';
+      if (misc) lines.push(`${t('hist_lbl_misconception')}: ${misc}`);
+      const ref = item.source_reference || '';
+      const pg = item.page_number !== undefined && item.page_number !== null && item.page_number !== ''
+        ? `${t('label_page')} ${item.page_number}`
+        : '';
+      const srcCombined = ref && pg && !ref.includes(String(item.page_number)) ? `${ref} (${pg})` : (ref || pg);
+      if (srcCombined) lines.push(`${t('hist_lbl_source_ref')}: ${srcCombined}`);
+      return lines.filter(Boolean).join('\n').trim();
+    }
+
+    if (typeKey === 'revision') {
+      const lines = [];
+      if (matLine) lines.push(matLine);
+      const sectionName = item.section_label || item.topic_name || item.title || '';
+      if (sectionName) lines.push(`${t('hist_copy_topic_lbl')}: ${sectionName}`);
+      if (item.source_pages) lines.push(`${t('hist_pages_lbl')} ${item.source_pages}`);
+      if (item.recommended_date) lines.push(`${t('hist_sched_date_lbl')} ${formatDate(item.recommended_date)}`);
+      if (item.priority) lines.push(`${t('hist_copy_prio_lbl')}: ${localizedRevisionPriority(item.priority)}`);
+      if (item.summary || item.reason) lines.push(`${t('hist_copy_focus_lbl')}: ${item.summary || item.reason}`);
+      if (item.status) lines.push(`${t('hist_status_lbl')} ${localizedRevisionStatus(item.status)}`);
+      return lines.filter(Boolean).join('\n').trim();
+    }
+
+    return '';
+  }
+
+  async function fetchFreshActivityForCopy(item) {
+    const typeKey = String(item.type || '').toLowerCase();
+    const lang = API.getPreferredLanguage();
+    if (typeKey === 'revision') {
+      const revRes = await API.listRevisions({
+        materialId: item.material_id || 'all',
+        language: lang
+      });
+      if (revRes.ok && revRes.data) {
+        const rows = Array.isArray(revRes.data) ? revRes.data : (revRes.data.items || []);
+        const match = rows.find((r) => String(r.id) === String(item.id));
+        if (match) {
+          return Object.assign({}, item, match, {
+            summary: match.reason || item.summary,
+            section_label: match.section_label || match.topic_name || item.section_label
+          });
+        }
+      }
+    }
+    const histRes = await API.listHistory({
+      type: typeKey === 'quiz' ? 'practice' : typeKey,
+      materialId: item.material_id || 'all',
+      language: lang
+    });
+    if (histRes.ok && histRes.data) {
+      const rows = Array.isArray(histRes.data) ? histRes.data : (histRes.data.items || []);
+      const match = rows.find((r) => String(r.id) === String(item.id));
+      if (match) return match;
+    }
+    return item;
+  }
+
+  async function writeTextToClipboard(text) {
+    if (!text) return false;
+    if (navigator.clipboard && typeof navigator.clipboard.writeText === 'function') {
+      try {
+        await navigator.clipboard.writeText(text);
+        return true;
+      } catch (_) {
+        // Fall through to execCommand fallback
+      }
+    }
+    try {
+      const ta = document.createElement('textarea');
+      ta.value = text;
+      ta.setAttribute('readonly', '');
+      ta.style.position = 'fixed';
+      ta.style.opacity = '0';
+      document.body.appendChild(ta);
+      ta.select();
+      const ok = document.execCommand('copy');
+      ta.remove();
+      return Boolean(ok);
+    } catch (_) {
+      return false;
+    }
+  }
+
+  async function handleCopyItem(item) {
+    let targetItem = item;
+    if (!hasCopyableActivityContent(targetItem)) {
+      targetItem = await fetchFreshActivityForCopy(item);
+    }
+    if (!hasCopyableActivityContent(targetItem)) {
+      showToast(t('hist_toast_copy_no_content'), 'error');
+      return;
+    }
+    const text = formatCopyText(targetItem);
+    if (!text || text === `${t('label_study_material')}: ${targetItem.material_title || ''}`.trim()) {
+      showToast(t('hist_toast_copy_no_content'), 'error');
+      return;
+    }
+    const ok = await writeTextToClipboard(text);
+    showToast(ok ? t('hist_toast_copied') : t('hist_toast_copy_fail'), ok ? 'success' : 'error');
+  }
+
+  async function handleShareItem(item) {
+    const shareTitle = `${item.material_title || 'ConceptIQ'} — ${activitySummaryTitle(item)}`.slice(0, 140);
+    const shareText = formatCopyText(item);
+
+    if (navigator && typeof navigator.share === 'function') {
+      try {
+        await navigator.share({ title: shareTitle, text: shareText });
+        showToast(t('hist_toast_shared'), 'success');
+        return;
+      } catch (err) {
+        if (err && err.name === 'AbortError') return;
+      }
+    }
+
+    const copied = await writeTextToClipboard(`${shareTitle}\n\n${shareText}`);
+    showToast(copied ? t('hist_toast_shared_copied') : t('hist_toast_copy_fail'), copied ? 'success' : 'error');
+  }
+
+  async function handleTogglePin(item) {
+    const typeKey = String(item.type || '').toLowerCase();
+    const id = String(item.id || '');
+    const nextPin = !item.is_pinned;
+
+    const res = nextPin
+      ? await API.pinHistoryItem(typeKey, id)
+      : await API.unpinHistoryItem(typeKey, id);
+
+    if (!res.ok || !res.data) {
+      showToast(res.networkError ? t('err_service_unavailable') : (res.error || t('err_check_back')), 'error');
+      return;
+    }
+
+    item.is_pinned = Boolean(res.data.is_pinned);
+    item.pinned_at = res.data.pinned_at || null;
+    openMenuKey = null;
+    renderPinnedSection();
+    renderTimeline();
+    showToast(item.is_pinned ? t('hist_toast_pinned') : t('hist_toast_unpinned'), 'success');
+  }
+
+  async function handleDeleteItem(item) {
+    const typeKey = String(item.type || '').toLowerCase();
+    const id = String(item.id || '');
+    openMenuKey = null;
+
+    if (typeKey === 'upload') {
+      await confirmDialog({
+        title: t('hist_del_upload_title'),
+        message: t('hist_del_upload_msg'),
+        confirmLabel: t('btn_close'),
+        danger: false
+      });
+      renderTimeline();
+      return;
+    }
+
+    let confirmMsg = t('hist_del_msg_practice');
+    if (typeKey === 'ask') confirmMsg = t('hist_del_msg_ask');
+    else if (typeKey === 'revision') confirmMsg = t('hist_del_msg_revision');
+
+    const confirmed = await confirmDialog({
+      title: t('hist_del_title'),
+      message: confirmMsg,
+      confirmLabel: t('hist_del_confirm'),
+      danger: true
+    });
+    if (!confirmed) {
+      renderTimeline();
+      return;
+    }
+
+    const res = await API.deleteHistoryItem(typeKey, id);
+    if (!res.ok) {
+      showToast(res.networkError ? t('err_service_unavailable') : (res.error || t('err_check_back')), 'error');
+      return;
+    }
+
+    const removedKey = itemKey(item);
+    historyItems = historyItems.filter((it) => itemKey(it) !== removedKey);
+    if (selectedKey === removedKey) {
+      selectedKey = null;
+    }
+    try { localStorage.setItem('conceptiq_last_activity_at', String(Date.now())); } catch (_) {}
+    renderPinnedSection();
+    renderTimeline();
+    showToast(t('hist_toast_deleted'), 'success');
   }
 
   function renderDetail(item) {
@@ -161,8 +512,9 @@ document.addEventListener('DOMContentLoaded', async () => {
     const itemType = String(item.type || '').toLowerCase();
     const matId = item.material_id ? String(item.material_id) : '';
     const topicId = item.topic_id ? String(item.topic_id) : '';
+    const dateTimeLabel = [dateGroupLabel(item.created_at), formatActivityTime(item.created_at)].filter(Boolean).join(' • ');
 
-    // 1. Ask Your Notes Record (Full conversation, answer, quotes, page citations, conversation_id reopen)
+    // 1. Ask Your Notes Record (Full conversation, answer, quotes, page citations; no visible IDs)
     if (itemType === 'ask') {
       const convId = String(item.conversation_id || item.thread_id || item.id || '');
       const histId = String(item.id || '');
@@ -203,9 +555,9 @@ document.addEventListener('DOMContentLoaded', async () => {
           <div style="display:flex; justify-content:space-between; align-items:center; gap:8px; flex-wrap:wrap;">
             <div style="display:flex; gap:6px; flex-wrap:wrap; align-items:center;">
               ${typeBadge(item.type)}
-              ${convId ? `<span class="badge badge-neutral" title="${escapeHtml(convId)}">ID: ${escapeHtml(convId.length > 14 ? `${convId.slice(0, 12)}…` : convId)}</span>` : ''}
+              ${item.is_pinned ? `<span class="badge badge-orange">${escapeHtml(t('hist_pinned_badge'))}</span>` : ''}
             </div>
-            <span class="text-xs muted">${formatDate(item.created_at)}</span>
+            <span class="text-xs muted">${escapeHtml(dateTimeLabel)}</span>
           </div>
 
           ${(item.material_title || item.topic_name) ? `
@@ -259,7 +611,7 @@ document.addEventListener('DOMContentLoaded', async () => {
       return;
     }
 
-    // 2. Practice Lab Record (Answer, Score, Correct/Missing Points, Feedback, Misconception, Source Ref & Page, Practice Again)
+    // 2. Practice Lab Record
     if (itemType === 'practice' || itemType === 'quiz') {
       const attemptId = String(item.attempt_id || item.id || '');
       const userAnswer = item.user_answer || item.student_answer || item.answer || '';
@@ -303,12 +655,13 @@ document.addEventListener('DOMContentLoaded', async () => {
               ${typeBadge(item.type)}
               ${item.difficulty ? `<span class="badge badge-neutral">${escapeHtml(item.difficulty)}</span>` : ''}
               ${item.question_type ? `<span class="badge badge-neutral">${escapeHtml(item.question_type)}</span>` : ''}
+              ${item.is_pinned ? `<span class="badge badge-orange">${escapeHtml(t('hist_pinned_badge'))}</span>` : ''}
             </div>
-            ${typeof item.score === 'number' ? `<span class="badge ${item.score >= 70 ? 'badge-green' : 'badge-orange'}">🎯 ${Math.round(item.score)}%</span>` : ''}
+            ${typeof item.score === 'number' ? `<span class="badge ${item.score >= 70 ? 'badge-green' : 'badge-red'}">🎯 ${Math.round(item.score)}%</span>` : ''}
           </div>
 
           <h3 style="font-size:16px;">${escapeHtml(item.topic_name || item.title || t('nav_quiz'))}</h3>
-          <div class="text-xs muted">${formatDate(item.created_at)}${item.material_title ? ` • 📚 ${escapeHtml(item.material_title)}` : ''}</div>
+          <div class="text-xs muted">${escapeHtml(dateTimeLabel)}${item.material_title ? ` • 📚 ${escapeHtml(item.material_title)}` : ''}</div>
 
           ${(item.question || item.prompt) ? `
             <div class="card" style="background:var(--bg); padding:12px; box-shadow:none;">
@@ -346,9 +699,9 @@ document.addEventListener('DOMContentLoaded', async () => {
           ` : ''}
 
           ${misconception ? `
-            <div class="card card-orange-tint" style="padding:12px; box-shadow:none;">
-              <div class="eyebrow" style="color:#9A3412;">${escapeHtml(t('hist_lbl_misconception'))}</div>
-              <p class="text-xs" style="color:#7C2D12;">${escapeHtml(misconception)}</p>
+            <div class="card card-red-tint" style="padding:12px; box-shadow:none;">
+              <div class="eyebrow" style="color:var(--red-dark);">${escapeHtml(t('hist_lbl_misconception'))}</div>
+              <p class="text-xs" style="color:var(--red-dark);">${escapeHtml(misconception)}</p>
             </div>
           ` : ''}
 
@@ -373,18 +726,24 @@ document.addEventListener('DOMContentLoaded', async () => {
       return;
     }
 
-    // 3. Revision or Material Record
+    // 3. Revision or My Library Upload Record
     const relatedTopicUrl = buildUrl('topics.html', { materialId: matId, topicId });
     const relatedPracticeUrl = buildUrl('quiz.html', { materialId: matId, topicId });
+    const revisionPlannerUrl = buildUrl('revision.html', { materialId: matId });
 
     detailEl.innerHTML = `
       <div style="display:grid; gap:12px;">
-        <div style="display:flex; justify-content:space-between; align-items:center; gap:8px;">
-          ${typeBadge(item.type)}
-          <span class="text-xs muted">${formatDate(item.created_at)}</span>
+        <div style="display:flex; justify-content:space-between; align-items:center; gap:8px; flex-wrap:wrap;">
+          <div style="display:flex; gap:6px; align-items:center; flex-wrap:wrap;">
+            ${typeBadge(item.type)}
+            ${item.is_pinned ? `<span class="badge badge-orange">${escapeHtml(t('hist_pinned_badge'))}</span>` : ''}
+          </div>
+          <span class="text-xs muted">${escapeHtml(dateTimeLabel)}</span>
         </div>
-        <h3 style="font-size:16px;">${escapeHtml(item.topic_name || item.title || '')}</h3>
+        <h3 style="font-size:16px;">${escapeHtml(item.section_label || item.topic_name || item.title || '')}</h3>
         ${item.material_title ? `<div class="text-xs muted">📚 ${escapeHtml(item.material_title)}</div>` : ''}
+        ${item.source_pages ? `<div class="text-xs muted">${escapeHtml(t('hist_pages_lbl'))} <strong>${escapeHtml(item.source_pages)}</strong></div>` : ''}
+        ${item.recommended_date ? `<div class="text-xs muted">${escapeHtml(t('hist_sched_date_lbl'))} <strong>${escapeHtml(formatDate(item.recommended_date))}</strong></div>` : ''}
         ${item.status ? `<div><span class="badge badge-green">${escapeHtml(item.status)}</span></div>` : ''}
         ${item.summary ? `<p class="text-sm muted">${escapeHtml(item.summary)}</p>` : ''}
 
@@ -392,10 +751,81 @@ document.addEventListener('DOMContentLoaded', async () => {
           <div style="display:flex; gap:8px; flex-wrap:wrap; padding-top:4px;">
             <a href="${relatedTopicUrl}" class="btn btn-secondary btn-sm">${escapeHtml(t('hist_open_map'))}</a>
             ${topicId ? `<a href="${relatedPracticeUrl}" class="btn btn-soft btn-sm">${escapeHtml(t('hist_practice_topic'))}</a>` : ''}
+            ${itemType === 'revision' ? `<a href="${revisionPlannerUrl}" class="btn btn-orange-soft btn-sm">${escapeHtml(t('hist_open_revision'))}</a>` : ''}
           </div>
         ` : ''}
       </div>
     `;
+  }
+
+  function renderPinnedSection() {
+    if (!pinnedSection || !pinnedBodyEl || !pinnedCountEl || !pinnedToggleBtn) return;
+    if (historyUnavailable) {
+      pinnedSection.classList.add('hidden');
+      return;
+    }
+
+    const pinnedItems = historyItems
+      .filter((it) => Boolean(it.is_pinned))
+      .sort((a, b) => {
+        const pa = a.pinned_at ? new Date(a.pinned_at).getTime() : itemTimestampMs(a);
+        const pb = b.pinned_at ? new Date(b.pinned_at).getTime() : itemTimestampMs(b);
+        return pb - pa;
+      });
+
+    pinnedCountEl.textContent = String(pinnedItems.length);
+    if (!pinnedItems.length) {
+      pinnedSection.classList.add('hidden');
+      pinnedBodyEl.innerHTML = '';
+      return;
+    }
+
+    pinnedSection.classList.remove('hidden');
+    pinnedToggleBtn.textContent = pinnedCollapsed ? t('hist_expand') : t('hist_collapse');
+    pinnedToggleBtn.setAttribute('aria-expanded', String(!pinnedCollapsed));
+    pinnedBodyEl.classList.toggle('hidden', pinnedCollapsed);
+
+    if (pinnedCollapsed) {
+      pinnedBodyEl.innerHTML = '';
+      return;
+    }
+
+    pinnedBodyEl.innerHTML = pinnedItems.map((item) => {
+      const key = itemKey(item);
+      const isSelected = key === selectedKey;
+      const dateStr = [dateGroupLabel(item.created_at), formatActivityTime(item.created_at)].filter(Boolean).join(' • ');
+      return `
+        <article class="hist-pinned-item ${isSelected ? 'is-selected' : ''}" data-pinned-key="${escapeHtml(key)}">
+          <div style="display:flex; justify-content:space-between; align-items:center; gap:6px; flex-wrap:wrap;">
+            ${typeBadge(item.type)}
+            <button type="button" class="btn btn-secondary btn-sm" data-pinned-unpin="${escapeHtml(key)}" style="padding:3px 8px; font-size:11.5px;">${escapeHtml(t('hist_unpin_btn'))}</button>
+          </div>
+          <div style="font-weight:700; font-size:13.5px; line-height:1.35;">${escapeHtml(activitySummaryTitle(item))}</div>
+          <div class="text-xs muted">
+            ${item.material_title ? `📚 ${escapeHtml(item.material_title)}<br>` : ''}
+            <span>${escapeHtml(dateStr)}</span>
+          </div>
+        </article>
+      `;
+    }).join('');
+
+    pinnedBodyEl.querySelectorAll('[data-pinned-key]').forEach((card) => {
+      card.addEventListener('click', (e) => {
+        if (e.target && e.target.closest && e.target.closest('[data-pinned-unpin]')) return;
+        selectedKey = card.getAttribute('data-pinned-key');
+        openMenuKey = null;
+        renderPinnedSection();
+        renderTimeline();
+      });
+    });
+
+    pinnedBodyEl.querySelectorAll('[data-pinned-unpin]').forEach((btn) => {
+      btn.addEventListener('click', (e) => {
+        e.stopPropagation();
+        const item = findItemByKey(btn.getAttribute('data-pinned-unpin'));
+        if (item) handleTogglePin(item);
+      });
+    });
   }
 
   function renderTimeline() {
@@ -423,6 +853,7 @@ document.addEventListener('DOMContentLoaded', async () => {
       const haystack = [
         item.title,
         item.topic_name,
+        item.section_label,
         item.material_title,
         item.question,
         item.answer,
@@ -448,58 +879,164 @@ document.addEventListener('DOMContentLoaded', async () => {
       return;
     }
 
-    if (!selectedId) {
+    if (!selectedKey) {
       const targetMatch = filtered.find((i) =>
         (targetAttemptId && (String(i.attempt_id) === String(targetAttemptId) || String(i.id) === String(targetAttemptId))) ||
         (targetConversationId && (String(i.conversation_id) === String(targetConversationId) || String(i.thread_id) === String(targetConversationId) || String(i.id) === String(targetConversationId)))
       );
       if (targetMatch) {
-        selectedId = targetMatch.id;
+        selectedKey = itemKey(targetMatch);
       }
     }
 
-    const groups = new Map();
+    // 1. Organise strictly by study material, sorted newest activity first per material
+    const materialGroupsMap = new Map();
     filtered.forEach((item) => {
-      const label = dateGroupLabel(item.created_at);
-      if (!groups.has(label)) groups.set(label, []);
-      groups.get(label).push(item);
+      const matKey = item.material_id ? String(item.material_id) : '__general__';
+      const matTitle = item.material_title || t('hist_general_mat');
+      if (!materialGroupsMap.has(matKey)) {
+        materialGroupsMap.set(matKey, {
+          matKey,
+          matTitle,
+          latestTs: itemTimestampMs(item),
+          items: []
+        });
+      }
+      const grp = materialGroupsMap.get(matKey);
+      grp.items.push(item);
+      grp.latestTs = Math.max(grp.latestTs, itemTimestampMs(item));
     });
 
+    const materialGroups = Array.from(materialGroupsMap.values()).sort((a, b) => b.latestTs - a.latestTs);
+
     let html = '';
-    groups.forEach((items, dateLabel) => {
-      html += `<div class="eyebrow" style="margin:12px 0 8px;">${escapeHtml(dateLabel)}</div>`;
-      html += '<div style="display:grid; gap:10px; margin-bottom:14px;">';
-      html += items.map((item) => {
-        const isSelected = String(item.id) === String(selectedId);
-        return `
-          <article class="card" data-history-id="${escapeHtml(item.id)}" style="padding:13px 15px; cursor:pointer; box-shadow:none; ${isSelected ? 'border-color:var(--green); background:var(--green-light);' : 'background:var(--bg);'}">
-            <div style="display:flex; justify-content:space-between; align-items:flex-start; gap:10px;">
-              <div>
-                <div style="display:flex; gap:8px; align-items:center; flex-wrap:wrap; margin-bottom:5px;">
-                  ${typeBadge(item.type)}
-                  ${item.material_title ? `<span class="text-xs muted">${escapeHtml(item.material_title)}</span>` : ''}
-                  ${item.topic_name ? `<span class="text-xs muted">• ${escapeHtml(item.topic_name)}</span>` : ''}
-                </div>
-                <div style="font-weight:700; font-size:14px;">${escapeHtml(item.question || item.topic_name || item.title || 'Learning activity')}</div>
-              </div>
-              ${typeof item.score === 'number' ? `<span class="badge ${item.score >= 70 ? 'badge-green' : 'badge-orange'}">${Math.round(item.score)}%</span>` : ''}
-            </div>
-          </article>
+    materialGroups.forEach((matGroup) => {
+      const countLabel = `${matGroup.items.length} ${matGroup.items.length === 1 ? t('hist_act_single') : t('hist_act_plural')}`;
+
+      // 2. Group items inside each material by local calendar date, newest date first
+      const dateMap = new Map();
+      matGroup.items.forEach((item) => {
+        const dKey = localDateKey(item.created_at);
+        if (!dateMap.has(dKey)) {
+          dateMap.set(dKey, {
+            dKey,
+            label: dateGroupLabel(item.created_at),
+            items: []
+          });
+        }
+        dateMap.get(dKey).items.push(item);
+      });
+
+      const dateGroups = Array.from(dateMap.values()).sort((a, b) => b.dKey.localeCompare(a.dKey));
+
+      html += `
+        <section class="hist-material-group" data-material-group="${escapeHtml(matGroup.matKey)}">
+          <div class="hist-material-header">
+            <h3 class="hist-material-title">📚 ${escapeHtml(matGroup.matTitle)}</h3>
+            <span class="badge badge-neutral">${escapeHtml(countLabel)}</span>
+          </div>
+      `;
+
+      dateGroups.forEach((dateGroup) => {
+        const sortedDayItems = [...dateGroup.items].sort((a, b) => itemTimestampMs(b) - itemTimestampMs(a));
+        html += `
+          <div class="hist-date-group">
+            <h4 class="hist-date-heading">${escapeHtml(dateGroup.label)}</h4>
+            <div class="hist-activity-list">
         `;
-      }).join('');
-      html += '</div>';
+
+        sortedDayItems.forEach((item) => {
+          const key = itemKey(item);
+          const isSelected = key === selectedKey;
+          const isMenuOpen = key === openMenuKey;
+          const timeText = formatActivityTime(item.created_at);
+          const subMeta = [];
+          if (item.section_label || item.topic_name) subMeta.push(item.section_label || item.topic_name);
+          if (item.source_pages) subMeta.push(`${t('label_page')} ${item.source_pages}`);
+          if (timeText) subMeta.push(timeText);
+
+          html += `
+            <article class="hist-activity-card ${isSelected ? 'is-selected' : ''}" data-history-key="${escapeHtml(key)}">
+              <div class="hist-card-top">
+                <div style="min-width:0; flex:1;">
+                  <div style="display:flex; gap:6px; align-items:center; flex-wrap:wrap; margin-bottom:5px;">
+                    ${typeBadge(item.type)}
+                    ${item.is_pinned ? `<span class="badge badge-orange">${escapeHtml(t('hist_pinned_badge'))}</span>` : ''}
+                    ${subMeta.length ? `<span class="text-xs muted">${escapeHtml(subMeta.join(' • '))}</span>` : ''}
+                  </div>
+                  <div style="font-weight:700; font-size:14px; overflow-wrap:anywhere;">${escapeHtml(activitySummaryTitle(item))}</div>
+                </div>
+
+                <div class="hist-card-actions">
+                  ${typeof item.score === 'number' ? `<span class="badge ${item.score >= 70 ? 'badge-green' : 'badge-red'}">${Math.round(item.score)}%</span>` : ''}
+                  <div class="hist-menu-wrap">
+                    <button type="button" class="hist-menu-btn" data-menu-toggle="${escapeHtml(key)}" aria-haspopup="menu" aria-expanded="${isMenuOpen}" aria-label="${escapeHtml(t('hist_menu_aria'))}">⋮</button>
+                    ${isMenuOpen ? `
+                      <div class="hist-menu-dropdown" role="menu">
+                        <button type="button" class="hist-menu-item" role="menuitem" data-menu-action="pin" data-item-key="${escapeHtml(key)}">${escapeHtml(item.is_pinned ? t('hist_action_unpin') : t('hist_action_pin'))}</button>
+                        <button type="button" class="hist-menu-item" role="menuitem" data-menu-action="share" data-item-key="${escapeHtml(key)}">${escapeHtml(t('hist_action_share'))}</button>
+                        <button type="button" class="hist-menu-item" role="menuitem" data-menu-action="copy" data-item-key="${escapeHtml(key)}">${escapeHtml(t('hist_action_copy'))}</button>
+                        <button type="button" class="hist-menu-item hist-menu-item-danger" role="menuitem" data-menu-action="delete" data-item-key="${escapeHtml(key)}">${escapeHtml(t('hist_action_delete'))}</button>
+                      </div>
+                    ` : ''}
+                  </div>
+                </div>
+              </div>
+            </article>
+          `;
+        });
+
+        html += '</div></div>';
+      });
+
+      html += '</section>';
     });
 
     timelineEl.innerHTML = html;
 
-    timelineEl.querySelectorAll('[data-history-id]').forEach((card) => {
-      card.addEventListener('click', () => {
-        selectedId = card.getAttribute('data-history-id');
+    timelineEl.querySelectorAll('[data-history-key]').forEach((card) => {
+      card.addEventListener('click', (e) => {
+        if (e.target && e.target.closest && e.target.closest('.hist-menu-wrap')) return;
+        selectedKey = card.getAttribute('data-history-key');
+        openMenuKey = null;
+        renderPinnedSection();
         renderTimeline();
       });
     });
 
-    const activeItem = filtered.find((i) => String(i.id) === String(selectedId));
+    timelineEl.querySelectorAll('[data-menu-toggle]').forEach((btn) => {
+      btn.addEventListener('click', (e) => {
+        e.stopPropagation();
+        const key = btn.getAttribute('data-menu-toggle');
+        openMenuKey = openMenuKey === key ? null : key;
+        renderTimeline();
+      });
+    });
+
+    timelineEl.querySelectorAll('[data-menu-action]').forEach((btn) => {
+      btn.addEventListener('click', (e) => {
+        e.stopPropagation();
+        const action = btn.getAttribute('data-menu-action');
+        const key = btn.getAttribute('data-item-key');
+        const item = findItemByKey(key);
+        if (!item) return;
+
+        if (action === 'pin') handleTogglePin(item);
+        else if (action === 'share') {
+          openMenuKey = null;
+          handleShareItem(item);
+          renderTimeline();
+        } else if (action === 'copy') {
+          openMenuKey = null;
+          handleCopyItem(item);
+          renderTimeline();
+        } else if (action === 'delete') {
+          handleDeleteItem(item);
+        }
+      });
+    });
+
+    const activeItem = filtered.find((i) => itemKey(i) === selectedKey);
     if (activeItem) {
       renderDetail(activeItem);
     } else {
@@ -507,14 +1044,21 @@ document.addEventListener('DOMContentLoaded', async () => {
     }
   }
 
-  async function loadMaterialsFilter() {
-    const res = await API.listMaterials();
-    if (!res.ok) return;
-    const materials = Array.isArray(res.data) ? res.data : (res.data && res.data.items) || [];
-    materialFilter.innerHTML = `<option value="all">${escapeHtml(t('label_all_materials_lower'))}</option>` +
-      materials.map((m) => `<option value="${escapeHtml(m.id)}">${escapeHtml(m.title)}</option>`).join('');
+  function updateMaterialsFilterOptions(items) {
+    if (activeType === 'all' && activeMaterialId === 'all') {
+      knownActivityMaterials.clear();
+    }
+    items.forEach((it) => {
+      if (it.material_id && it.material_title) {
+        knownActivityMaterials.set(String(it.material_id), it.material_title);
+      }
+    });
 
-    if (activeMaterialId !== 'all' && materials.some((m) => String(m.id) === String(activeMaterialId))) {
+    const entries = Array.from(knownActivityMaterials.entries()).sort((a, b) => a[1].localeCompare(b[1]));
+    materialFilter.innerHTML = `<option value="all">${escapeHtml(t('label_all_materials_lower'))}</option>` +
+      entries.map(([id, title]) => `<option value="${escapeHtml(id)}">${escapeHtml(title)}</option>`).join('');
+
+    if (activeMaterialId !== 'all' && knownActivityMaterials.has(String(activeMaterialId))) {
       materialFilter.value = activeMaterialId;
     } else if (activeMaterialId !== 'all') {
       activeMaterialId = 'all';
@@ -533,19 +1077,45 @@ document.addEventListener('DOMContentLoaded', async () => {
     if (!res.ok) {
       historyItems = [];
       historyUnavailable = true;
+      renderPinnedSection();
       renderTimeline();
       return;
     }
 
     historyUnavailable = false;
-    historyItems = Array.isArray(res.data) ? res.data : (res.data && res.data.items) || [];
+    historyItems = (Array.isArray(res.data) ? res.data : (res.data && res.data.items) || [])
+      .filter((it) => String(it.type || '').toLowerCase() !== 'upload');
+    updateMaterialsFilterOptions(historyItems);
+    renderPinnedSection();
     renderTimeline();
   }
+
+  if (pinnedToggleBtn) {
+    pinnedToggleBtn.addEventListener('click', () => {
+      pinnedCollapsed = !pinnedCollapsed;
+      renderPinnedSection();
+    });
+  }
+
+  document.addEventListener('click', (e) => {
+    if (openMenuKey && (!e.target || !e.target.closest || !e.target.closest('.hist-menu-wrap'))) {
+      openMenuKey = null;
+      renderTimeline();
+    }
+  });
+
+  document.addEventListener('keydown', (e) => {
+    if (e.key === 'Escape' && openMenuKey) {
+      openMenuKey = null;
+      renderTimeline();
+    }
+  });
 
   typeTabs.forEach((btn) => {
     btn.addEventListener('click', () => {
       activeType = btn.getAttribute('data-history-type') || 'all';
-      selectedId = null;
+      selectedKey = null;
+      openMenuKey = null;
       typeTabs.forEach((b) => {
         const active = b === btn;
         b.classList.toggle('active', active);
@@ -559,15 +1129,17 @@ document.addEventListener('DOMContentLoaded', async () => {
   materialFilter.addEventListener('change', () => {
     activeMaterialId = materialFilter.value;
     activeTopicFilterId = '';
-    selectedId = null;
+    selectedKey = null;
+    openMenuKey = null;
     syncUrlAndShortcuts(null);
     loadHistory();
   });
 
-  searchInput.addEventListener('input', renderTimeline);
+  searchInput.addEventListener('input', () => {
+    openMenuKey = null;
+    renderTimeline();
+  });
 
   syncUrlAndShortcuts(null);
-  loadMaterialsFilter().then(() => {
-    loadHistory();
-  });
+  loadHistory();
 });

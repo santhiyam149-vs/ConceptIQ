@@ -1,6 +1,6 @@
 """Pydantic schemas for topics, subtopics, and topic extraction."""
 
-from typing import TYPE_CHECKING, Literal
+from typing import TYPE_CHECKING, Any, Literal
 
 from pydantic import BaseModel, ConfigDict, Field, field_validator
 
@@ -12,6 +12,72 @@ if TYPE_CHECKING:
     from app.services.progress_tracking import TopicAttemptStats
 
 AllowedTopicStatus = Literal["mastered", "developing", "needs_practice", "not_tested"]
+AllowedDiagramType = Literal[
+    "hierarchical",
+    "flowchart",
+    "cycle",
+    "comparison",
+    "classification",
+    "timeline",
+    "concept_map",
+]
+
+
+def _localize_diagram_data(raw: dict[str, Any] | None, language: str) -> dict[str, Any] | None:
+    """Resolve EN/HI text inside persisted grounded diagram JSON without mutating stored data."""
+    if not isinstance(raw, dict) or not raw:
+        return None
+    is_hi = (language or "en").strip().lower() == "hi"
+
+    def _pick(obj: dict[str, Any], key: str) -> str:
+        if is_hi:
+            return str(obj.get(f"{key}_hi") or obj.get(key) or obj.get(f"{key}_en") or "").strip()
+        return str(obj.get(f"{key}_en") or obj.get(key) or obj.get(f"{key}_hi") or "").strip()
+
+    nodes = []
+    for n in raw.get("nodes") or []:
+        if not isinstance(n, dict):
+            continue
+        nodes.append(
+            {
+                "id": str(n.get("id") or ""),
+                "subtopic_id": n.get("subtopic_id"),
+                "kind": str(n.get("kind") or "subtopic"),
+                "label": _pick(n, "label"),
+                "label_en": n.get("label_en"),
+                "label_hi": n.get("label_hi"),
+                "summary": _pick(n, "summary") or None,
+                "summary_en": n.get("summary_en"),
+                "summary_hi": n.get("summary_hi"),
+                "page_number": n.get("page_number"),
+                "step_order": n.get("step_order"),
+            }
+        )
+
+    edges = []
+    for e in raw.get("edges") or []:
+        if not isinstance(e, dict):
+            continue
+        edges.append(
+            {
+                "from_id": str(e.get("from_id") or ""),
+                "to_id": str(e.get("to_id") or ""),
+                "label": _pick(e, "label") or None,
+                "label_en": e.get("label_en"),
+                "label_hi": e.get("label_hi"),
+                "direction": str(e.get("direction") or "forward"),
+            }
+        )
+
+    return {
+        "diagram_type": str(raw.get("diagram_type") or "hierarchical"),
+        "rationale": _pick(raw, "rationale") or None,
+        "rationale_en": raw.get("rationale_en"),
+        "rationale_hi": raw.get("rationale_hi"),
+        "related_topic_ids": [str(tid) for tid in (raw.get("related_topic_ids") or []) if tid],
+        "nodes": nodes,
+        "edges": edges,
+    }
 
 
 def _format_source_pages(start: int | None, end: int | None) -> str | None:
@@ -86,6 +152,11 @@ class TopicResponse(BaseModel):
     source_page_end: int | None = None
     source_pages: str | None = None
     source_chunk_ids: list[str] = Field(default_factory=list)
+    chapter_group: str | None = None
+    chapter_group_en: str | None = None
+    chapter_group_hi: str | None = None
+    diagram_type: str | None = None
+    diagram_data: dict[str, Any] | None = None
     mastery_score: float | None = None
     status: AllowedTopicStatus
     order_index: int
@@ -146,6 +217,11 @@ class TopicResponse(BaseModel):
             source_page_end=topic.source_page_end,
             source_pages=_format_source_pages(topic.source_page_start, topic.source_page_end),
             source_chunk_ids=list(topic.source_chunk_ids or []),
+            chapter_group=topic.localized_chapter_group(lang),
+            chapter_group_en=topic.chapter_group_en,
+            chapter_group_hi=topic.chapter_group_hi,
+            diagram_type=topic.diagram_type,
+            diagram_data=_localize_diagram_data(topic.diagram_data, lang),
             mastery_score=resolved_mastery,
             status=resolved_status,  # type: ignore[arg-type]
             order_index=topic.order_index,
@@ -197,5 +273,35 @@ class TopicExtractResponse(BaseModel):
 
     material_id: str
     already_extracted: bool
+    items: list[TopicResponse]
+    total: int
+
+
+class TopicMapAnalyzeRequest(BaseModel):
+    """Request payload for grounded Concept Map structure and chapter analysis."""
+
+    material_id: str = Field(..., min_length=1, max_length=36)
+    language: AllowedLanguage = Field(default="en")
+    force: bool = Field(default=False)
+
+    @field_validator("material_id", mode="before")
+    @classmethod
+    def strip_material_id(cls, value: object) -> object:
+        """Trim surrounding whitespace from material IDs."""
+        return value.strip() if isinstance(value, str) else value
+
+    @field_validator("language", mode="before")
+    @classmethod
+    def normalize_language(cls, value: object) -> object:
+        """Normalize language codes to lowercase."""
+        return value.strip().lower() if isinstance(value, str) else value
+
+
+class TopicMapAnalyzeResponse(BaseModel):
+    """Response payload after analyzing diagram structures for a material's topics."""
+
+    material_id: str
+    already_analyzed: bool
+    analyzed_with_ai: bool
     items: list[TopicResponse]
     total: int

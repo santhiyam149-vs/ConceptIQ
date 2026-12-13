@@ -2,17 +2,34 @@
 
 from datetime import datetime
 
-from sqlalchemy import select
+from sqlalchemy import delete, select
 from sqlalchemy.orm import Session, selectinload
 
 from app.models.ask import AskConversation
 from app.models.base import ensure_utc
+from app.models.history_pin import HistoryPin
 from app.models.material import StudyMaterial
 from app.models.practice import PracticeAttempt
 from app.models.revision import Revision
 from app.schemas.history import HistoryAskMessageTurn, HistoryItemResponse
-from app.services.progress_tracking import get_topic_attempt_stats
-from app.services.revision_scheduler import _localize_revision_reason, compute_effective_status, utc_today
+from app.services.progress_tracking import get_topic_attempt_stats, recalculate_topic_progress
+from app.services.revision_scheduler import (
+    _format_source_pages,
+    _localize_revision_reason,
+    compute_effective_status,
+    utc_today,
+)
+
+VALID_ITEM_TYPES = {"ask", "practice", "revision", "upload"}
+
+
+class LearningHistoryError(Exception):
+    """Domain error carrying HTTP status code and safe explanation."""
+
+    def __init__(self, status_code: int, detail: str) -> None:
+        super().__init__(detail)
+        self.status_code = status_code
+        self.detail = detail
 
 
 def _pair_conversation_turns(
@@ -197,18 +214,33 @@ def list_learning_history(
     if activity_type in ("all", "revision"):
         rev_stmt = (
             select(Revision)
-            .options(selectinload(Revision.topic), selectinload(Revision.material))
+            .options(
+                selectinload(Revision.topic),
+                selectinload(Revision.subtopic),
+                selectinload(Revision.material),
+            )
             .where(Revision.user_id == user_id)
         )
         if clean_mat_id:
             rev_stmt = rev_stmt.where(Revision.material_id == clean_mat_id)
         revs = list(db.scalars(rev_stmt).all())
-        stats_map = get_topic_attempt_stats(db, [r.topic_id for r in revs], user_id=user_id)
+        stats_map = get_topic_attempt_stats(
+            db,
+            [r.topic_id for r in revs if r.topic_id is not None],
+            user_id=user_id,
+        )
         ref_today = utc_today()
         for rev in revs:
-            topic_name = rev.topic.localized_name(lang) if rev.topic is not None else None
             mat_title = rev.material.title if rev.material is not None else None
-            stats = stats_map.get(rev.topic_id)
+            if rev.subtopic is not None and rev.topic is not None:
+                topic_name: str | None = f"{rev.topic.localized_name(lang)} — {rev.subtopic.localized_name(lang)}"
+            elif rev.topic is not None:
+                topic_name = rev.topic.localized_name(lang)
+            elif rev.material is not None and rev.material.source_type == "pdf":
+                topic_name = "संपूर्ण PDF" if lang == "hi" else "Entire PDF"
+            else:
+                topic_name = "संपूर्ण अध्ययन सामग्री" if lang == "hi" else "Entire Material"
+            stats = stats_map.get(rev.topic_id) if rev.topic_id is not None else None
             last_score = stats.last_score if stats is not None else None
             mastery_val = float(rev.topic.mastery_score) if rev.topic is not None else None
             localized_reason = _localize_revision_reason(
@@ -219,6 +251,18 @@ def list_learning_history(
             )
             eff_status = compute_effective_status(rev.status, rev.recommended_date, today=ref_today)
             ts = ensure_utc(rev.completed_at or rev.updated_at or rev.created_at)
+            is_pdf_mat = rev.material is not None and rev.material.source_type == "pdf" and rev.material.page_count is not None
+            rev_pages: str | None = None
+            if is_pdf_mat:
+                if rev.subtopic is not None:
+                    rev_pages = _format_source_pages(
+                        rev.subtopic.page_number if rev.subtopic.page_number is not None else (rev.topic.source_page_start if rev.topic else None),
+                        rev.subtopic.page_number if rev.subtopic.page_number is not None else (rev.topic.source_page_end if rev.topic else None),
+                    )
+                elif rev.topic is not None:
+                    rev_pages = _format_source_pages(rev.topic.source_page_start, rev.topic.source_page_end)
+                elif rev.material is not None:
+                    rev_pages = _format_source_pages(1, rev.material.page_count)
             items.append(
                 HistoryItemResponse(
                     id=rev.id,
@@ -232,29 +276,10 @@ def list_learning_history(
                     priority=rev.priority,
                     recommended_date=rev.recommended_date,
                     summary=localized_reason,
+                    section_label=topic_name,
+                    source_pages=rev_pages,
                     language=lang,
                     created_at=ts,  # type: ignore[arg-type]
-                )
-            )
-
-    if activity_type in ("all", "upload"):
-        mat_stmt = select(StudyMaterial).where(StudyMaterial.user_id == user_id)
-        if clean_mat_id:
-            mat_stmt = mat_stmt.where(StudyMaterial.id == clean_mat_id)
-        materials = list(db.scalars(mat_stmt).all())
-        for mat in materials:
-            items.append(
-                HistoryItemResponse(
-                    id=mat.id,
-                    type="upload",
-                    material_id=mat.id,
-                    material_title=mat.title,
-                    title=mat.title,
-                    source_type=mat.source_type,
-                    status=mat.status,
-                    summary=_localized_upload_summary(mat, lang),
-                    language=mat.language or "en",
-                    created_at=ensure_utc(mat.created_at),  # type: ignore[arg-type]
                 )
             )
 
@@ -285,8 +310,157 @@ def list_learning_history(
                 filtered.append(item)
         items = filtered
 
+    pin_rows = list(
+        db.scalars(select(HistoryPin).where(HistoryPin.user_id == user_id)).all()
+    )
+    pin_map = {(pin.activity_type, pin.item_id): ensure_utc(pin.created_at) for pin in pin_rows}
+    for item in items:
+        pinned_at = pin_map.get((item.type, item.id))
+        if pinned_at is not None:
+            item.is_pinned = True
+            item.pinned_at = pinned_at
+
     items.sort(
         key=lambda item: item.created_at.timestamp() if isinstance(item.created_at, datetime) else 0.0,
         reverse=True,
     )
     return items
+
+
+def _verify_owned_history_target(
+    db: Session,
+    *,
+    user_id: str,
+    activity_type: str,
+    item_id: str,
+) -> AskConversation | PracticeAttempt | Revision | StudyMaterial:
+    """Resolve and ownership-check an underlying history record by activity_type and item_id."""
+    clean_type = (activity_type or "").strip().lower()
+    clean_id = (item_id or "").strip()
+    if clean_type not in VALID_ITEM_TYPES:
+        raise LearningHistoryError(422, "Activity type must be ask, practice, revision, or upload.")
+    if not clean_id:
+        raise LearningHistoryError(422, "Activity ID is required.")
+
+    if clean_type == "ask":
+        conv = db.scalar(
+            select(AskConversation)
+            .options(selectinload(AskConversation.material))
+            .where(AskConversation.id == clean_id, AskConversation.user_id == user_id)
+        )
+        if conv is None or conv.material is None or conv.material.user_id != user_id:
+            raise LearningHistoryError(404, "Conversation activity not found.")
+        return conv
+
+    if clean_type == "practice":
+        att = db.scalar(
+            select(PracticeAttempt)
+            .options(selectinload(PracticeAttempt.material))
+            .where(PracticeAttempt.id == clean_id, PracticeAttempt.user_id == user_id)
+        )
+        if att is None or att.material is None or att.material.user_id != user_id:
+            raise LearningHistoryError(404, "Practice activity not found.")
+        return att
+
+    if clean_type == "revision":
+        rev = db.scalar(
+            select(Revision)
+            .options(selectinload(Revision.material))
+            .where(Revision.id == clean_id, Revision.user_id == user_id)
+        )
+        if rev is None or rev.material is None or rev.material.user_id != user_id:
+            raise LearningHistoryError(404, "Revision activity not found.")
+        return rev
+
+    mat = db.scalar(
+        select(StudyMaterial).where(StudyMaterial.id == clean_id, StudyMaterial.user_id == user_id)
+    )
+    if mat is None:
+        raise LearningHistoryError(404, "Study material activity not found.")
+    return mat
+
+
+def set_history_pin(
+    db: Session,
+    *,
+    user_id: str,
+    activity_type: str,
+    item_id: str,
+    pinned: bool,
+) -> tuple[bool, datetime | None]:
+    """Pin or unpin an owned history activity persistently for the authenticated user."""
+    clean_type = (activity_type or "").strip().lower()
+    clean_id = (item_id or "").strip()
+    _verify_owned_history_target(db, user_id=user_id, activity_type=clean_type, item_id=clean_id)
+
+    existing = db.scalar(
+        select(HistoryPin).where(
+            HistoryPin.user_id == user_id,
+            HistoryPin.activity_type == clean_type,
+            HistoryPin.item_id == clean_id,
+        )
+    )
+
+    try:
+        if pinned:
+            if existing is None:
+                existing = HistoryPin(
+                    user_id=user_id,
+                    activity_type=clean_type,
+                    item_id=clean_id,
+                )
+                db.add(existing)
+                db.commit()
+                db.refresh(existing)
+            return True, ensure_utc(existing.created_at)
+
+        if existing is not None:
+            db.delete(existing)
+            db.commit()
+        return False, None
+    except Exception:
+        db.rollback()
+        raise
+
+
+def delete_history_item(
+    db: Session,
+    *,
+    user_id: str,
+    activity_type: str,
+    item_id: str,
+) -> None:
+    """Safely delete an individual owned history entry without removing parent study materials."""
+    clean_type = (activity_type or "").strip().lower()
+    clean_id = (item_id or "").strip()
+    target = _verify_owned_history_target(db, user_id=user_id, activity_type=clean_type, item_id=clean_id)
+
+    if clean_type == "upload":
+        raise LearningHistoryError(
+            409,
+            "Upload history entries represent your stored study material. To protect your PDF, extracted topics, learning progress, and revision schedules, manage or delete materials from My Library instead.",
+        )
+
+    affected_topic_id = target.topic_id if isinstance(target, PracticeAttempt) else None
+
+    try:
+        db.execute(
+            delete(HistoryPin).where(
+                HistoryPin.user_id == user_id,
+                HistoryPin.activity_type == clean_type,
+                HistoryPin.item_id == clean_id,
+            )
+        )
+        db.delete(target)
+        db.flush()
+        if affected_topic_id:
+            recalculate_topic_progress(
+                db,
+                user_id=user_id,
+                topic_id=affected_topic_id,
+                latest_attempt=None,
+            )
+        db.commit()
+    except Exception:
+        db.rollback()
+        raise

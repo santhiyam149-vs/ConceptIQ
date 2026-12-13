@@ -88,6 +88,10 @@ def _ensure_sqlite_provenance_columns(target_engine: Engine | None = None) -> No
         ("topics", "key_points_hi", "JSON"),
         ("topics", "common_mistakes_en", "JSON"),
         ("topics", "common_mistakes_hi", "JSON"),
+        ("topics", "chapter_group_en", "VARCHAR(255)"),
+        ("topics", "chapter_group_hi", "VARCHAR(255)"),
+        ("topics", "diagram_type", "VARCHAR(40)"),
+        ("topics", "diagram_data", "JSON"),
         ("subtopics", "source_chunk_ids", "JSON"),
         ("subtopics", "name_en", "VARCHAR(255)"),
         ("subtopics", "name_hi", "VARCHAR(255)"),
@@ -129,6 +133,10 @@ def _ensure_sqlite_auth_ownership_migration(target_engine: Engine | None = None)
     )
     # Child tables deleted before parent tables to respect foreign keys cleanly.
     topological_tables = (
+        "quiz_attempts",
+        "quiz_questions",
+        "quiz_sets",
+        "topic_extraction_batches",
         "ask_messages",
         "ask_conversations",
         "revisions",
@@ -197,6 +205,113 @@ def _ensure_sqlite_auth_ownership_migration(target_engine: Engine | None = None)
             raise RuntimeError(f"SQLite integrity check failed: {integrity_row}")
 
 
+def _ensure_sqlite_revision_columns(target_engine: Engine | None = None) -> None:
+    """Safely migrate revisions table to support nullable topic_id, subtopic_id, target_scope, and source."""
+    active_engine = target_engine or engine
+    if not str(active_engine.url).startswith("sqlite"):
+        return
+
+    with active_engine.connect() as connection:
+        cols_info = connection.execute(text("PRAGMA table_info(revisions)")).fetchall()
+    if not cols_info:
+        return
+
+    cols_by_name = {row[1]: row for row in cols_info}
+    topic_notnull = bool(cols_by_name.get("topic_id") and cols_by_name["topic_id"][3] == 1)
+
+    if topic_notnull:
+        user_notnull_sql = " NOT NULL" if (cols_by_name.get("user_id") and cols_by_name["user_id"][3] == 1) else ""
+        subtopic_select = "subtopic_id" if "subtopic_id" in cols_by_name else "NULL"
+        scope_select = "COALESCE(target_scope, 'topic')" if "target_scope" in cols_by_name else "'topic'"
+        source_select = "COALESCE(source, 'auto')" if "source" in cols_by_name else "'auto'"
+
+        raw_conn = active_engine.raw_connection()
+        prev_isolation = raw_conn.isolation_level
+        try:
+            raw_conn.isolation_level = None
+            cur = raw_conn.cursor()
+            cur.execute("PRAGMA foreign_keys=OFF")
+            cur.execute("BEGIN")
+            before_count = int(cur.execute("SELECT COUNT(*) FROM revisions").fetchone()[0])
+            cur.execute(
+                f"""
+                CREATE TABLE revisions_migrated (
+                    id VARCHAR(36) NOT NULL PRIMARY KEY,
+                    user_id VARCHAR(36){user_notnull_sql} REFERENCES users(id) ON DELETE CASCADE,
+                    material_id VARCHAR(36) NOT NULL REFERENCES study_materials(id) ON DELETE CASCADE,
+                    topic_id VARCHAR(36) REFERENCES topics(id) ON DELETE CASCADE,
+                    subtopic_id VARCHAR(36) REFERENCES subtopics(id) ON DELETE CASCADE,
+                    target_scope VARCHAR(20) NOT NULL DEFAULT 'topic',
+                    source VARCHAR(20) NOT NULL DEFAULT 'auto',
+                    status VARCHAR(30) NOT NULL,
+                    priority VARCHAR(20) NOT NULL,
+                    reason TEXT,
+                    recommended_date DATE NOT NULL,
+                    completed_at DATETIME,
+                    created_at DATETIME NOT NULL,
+                    updated_at DATETIME NOT NULL
+                )
+                """
+            )
+            cur.execute(
+                f"""
+                INSERT INTO revisions_migrated (
+                    id, user_id, material_id, topic_id, subtopic_id, target_scope, source,
+                    status, priority, reason, recommended_date, completed_at, created_at, updated_at
+                )
+                SELECT
+                    id, user_id, material_id, topic_id, {subtopic_select}, {scope_select}, {source_select},
+                    status, priority, reason, recommended_date, completed_at, created_at, updated_at
+                FROM revisions
+                """
+            )
+            after_count = int(cur.execute("SELECT COUNT(*) FROM revisions_migrated").fetchone()[0])
+            if after_count != before_count:
+                raise RuntimeError(f"Revision table migration row count mismatch: {before_count} != {after_count}")
+            cur.execute("DROP TABLE revisions")
+            cur.execute("ALTER TABLE revisions_migrated RENAME TO revisions")
+            cur.execute("CREATE INDEX IF NOT EXISTS ix_revisions_user_id ON revisions(user_id)")
+            cur.execute("CREATE INDEX IF NOT EXISTS ix_revisions_material_id ON revisions(material_id)")
+            cur.execute("CREATE INDEX IF NOT EXISTS ix_revisions_topic_id ON revisions(topic_id)")
+            cur.execute("CREATE INDEX IF NOT EXISTS ix_revisions_subtopic_id ON revisions(subtopic_id)")
+            cur.execute("CREATE INDEX IF NOT EXISTS ix_revisions_recommended_date ON revisions(recommended_date)")
+            cur.execute("COMMIT")
+            cur.execute("PRAGMA foreign_keys=ON")
+        except Exception:
+            try:
+                raw_conn.cursor().execute("ROLLBACK")
+            except Exception:
+                pass
+            raise
+        finally:
+            raw_conn.isolation_level = prev_isolation
+            raw_conn.close()
+    else:
+        with active_engine.begin() as connection:
+            if "subtopic_id" not in cols_by_name:
+                connection.execute(
+                    text("ALTER TABLE revisions ADD COLUMN subtopic_id VARCHAR(36) REFERENCES subtopics(id) ON DELETE CASCADE")
+                )
+            if "target_scope" not in cols_by_name:
+                connection.execute(
+                    text("ALTER TABLE revisions ADD COLUMN target_scope VARCHAR(20) NOT NULL DEFAULT 'topic'")
+                )
+            if "source" not in cols_by_name:
+                connection.execute(
+                    text("ALTER TABLE revisions ADD COLUMN source VARCHAR(20) NOT NULL DEFAULT 'auto'")
+                )
+            connection.execute(
+                text("CREATE INDEX IF NOT EXISTS ix_revisions_subtopic_id ON revisions(subtopic_id)")
+            )
+
+    with active_engine.connect() as connection:
+        fk_violations = connection.execute(text("PRAGMA foreign_key_check")).fetchall()
+        if fk_violations:
+            raise RuntimeError(f"SQLite foreign key integrity check failed after revision migration: {fk_violations}")
+        integrity_row = connection.execute(text("PRAGMA integrity_check")).fetchone()
+        if not integrity_row or str(integrity_row[0]).lower() != "ok":
+            raise RuntimeError(f"SQLite integrity check failed after revision migration: {integrity_row}")
+
 
 def init_db(target_engine: Engine | None = None) -> None:
     """Import all ORM models, create missing tables, and run controlled SQLite migrations."""
@@ -206,6 +321,7 @@ def init_db(target_engine: Engine | None = None) -> None:
     Base.metadata.create_all(bind=active_engine)
     _ensure_sqlite_auth_ownership_migration(active_engine)
     _ensure_sqlite_provenance_columns(active_engine)
+    _ensure_sqlite_revision_columns(active_engine)
 
 
 def check_db_connection(db: Session | None = None) -> bool:

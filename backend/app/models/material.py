@@ -11,6 +11,7 @@ from app.models.base import CreatedAtMixin, TimestampMixin, UUIDPrimaryKeyMixin
 if TYPE_CHECKING:
     from app.models.ask import AskConversation, AskMessage
     from app.models.practice import PracticeAttempt, PracticeQuestion
+    from app.models.quiz import QuizAttempt, QuizSet
     from app.models.revision import Revision
     from app.models.topic import Topic
     from app.models.user import User
@@ -77,6 +78,18 @@ class StudyMaterial(UUIDPrimaryKeyMixin, TimestampMixin, Base):
     )
     ask_conversations: Mapped[list["AskConversation"]] = relationship(
         "AskConversation",
+        back_populates="material",
+        cascade="all, delete-orphan",
+        passive_deletes=True,
+    )
+    quiz_sets: Mapped[list["QuizSet"]] = relationship(
+        "QuizSet",
+        back_populates="material",
+        cascade="all, delete-orphan",
+        passive_deletes=True,
+    )
+    quiz_attempts: Mapped[list["QuizAttempt"]] = relationship(
+        "QuizAttempt",
         back_populates="material",
         cascade="all, delete-orphan",
         passive_deletes=True,

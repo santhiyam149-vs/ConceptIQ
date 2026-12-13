@@ -5,11 +5,18 @@
  */
 
 (function (global) {
-  function t(key) {
+  function t(key, fallbackText) {
     if (global.ConceptIQI18n && typeof global.ConceptIQI18n.t === 'function') {
-      return global.ConceptIQI18n.t(key);
+      const translated = global.ConceptIQI18n.t(key, undefined, fallbackText);
+      if (translated && translated !== key) return translated;
     }
-    return key;
+    if (fallbackText) return fallbackText;
+    const cleaned = String(key || '')
+      .replace(/^(quiz|prac|top|rev|dash|ask|hist|up|auth|btn|label|status|nav|err)_/, '')
+      .replace(/_(lbl|btn|hdr|title|sub|word|msg|opt|badge|ph|aria)$/g, '')
+      .replace(/_/g, ' ')
+      .trim();
+    return cleaned ? cleaned.charAt(0).toUpperCase() + cleaned.slice(1) : '';
   }
 
   function escapeHtml(value) {

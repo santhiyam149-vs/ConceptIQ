@@ -7,6 +7,8 @@ from app.api.deps import get_current_user
 from app.core.database import get_db
 from app.models.user import User
 from app.schemas.revision import (
+    RevisionCreateRequest,
+    RevisionDeleteResponse,
     RevisionListResponse,
     RevisionRescheduleRequest,
     RevisionResponse,
@@ -15,6 +17,8 @@ from app.services.revision_scheduler import (
     RevisionRecordView,
     RevisionSchedulerError,
     complete_revision,
+    create_manual_revisions,
+    delete_revision,
     list_revisions,
     reschedule_revision,
 )
@@ -45,6 +49,14 @@ def _to_response(view: RevisionRecordView) -> RevisionResponse:
         material_title=view.material_title,
         topic_id=view.topic_id,
         topic_name=view.topic_name,
+        subtopic_id=view.subtopic_id,
+        subtopic_name=view.subtopic_name,
+        target_scope=view.target_scope,  # type: ignore[arg-type]
+        section_label=view.section_label,
+        source=view.source,  # type: ignore[arg-type]
+        page_start=view.page_start,
+        page_end=view.page_end,
+        source_pages=view.source_pages,
         status=view.status,  # type: ignore[arg-type]
         priority=view.priority,  # type: ignore[arg-type]
         reason=view.reason,
@@ -54,6 +66,52 @@ def _to_response(view: RevisionRecordView) -> RevisionResponse:
         updated_at=view.updated_at,  # type: ignore[arg-type]
         last_score=view.last_score,
     )
+
+
+@router.post(
+    "",
+    response_model=RevisionListResponse,
+    status_code=status.HTTP_201_CREATED,
+    summary="Manually schedule one or multiple revision dates for a material, topic, or subtopic",
+)
+def create_revisions_route(
+    payload: RevisionCreateRequest,
+    language: str | None = Query(default="en", description="Preferred display language ('en' or 'hi')"),
+    current_user: User = Depends(get_current_user),
+    db: Session = Depends(get_db),
+) -> RevisionListResponse:
+    """Schedule one or multiple independent revision dates for Entire PDF, Topic, or Subtopic."""
+    resolved_lang = _normalize_language_param(language)
+    date_list: list = []
+    if payload.dates:
+        date_list.extend(payload.dates)
+    elif payload.recommended_date is not None:
+        date_list.append(payload.recommended_date)
+
+    if not date_list:
+        raise HTTPException(
+            status_code=status.HTTP_422_UNPROCESSABLE_CONTENT,
+            detail="Provide recommended_date or at least one date in dates.",
+        )
+
+    try:
+        views = create_manual_revisions(
+            db,
+            user_id=current_user.id,
+            material_id=payload.material_id,
+            topic_id=payload.topic_id,
+            subtopic_id=payload.subtopic_id,
+            target_scope=payload.target_scope,
+            dates=date_list,
+            priority=payload.priority,
+            reason=payload.reason,
+            language=resolved_lang,
+        )
+    except RevisionSchedulerError as exc:
+        raise HTTPException(status_code=exc.status_code, detail=exc.detail) from exc
+
+    items = [_to_response(view) for view in views]
+    return RevisionListResponse(items=items, total=len(items))
 
 
 @router.get(
@@ -120,6 +178,29 @@ def mark_revision_complete(
     return _to_response(view)
 
 
+@router.delete(
+    "/{revision_id}",
+    response_model=RevisionDeleteResponse,
+    summary="Delete a scheduled revision session",
+)
+def delete_revision_route(
+    revision_id: str,
+    current_user: User = Depends(get_current_user),
+    db: Session = Depends(get_db),
+) -> RevisionDeleteResponse:
+    """Delete one owned revision record without modifying other sessions."""
+    try:
+        deleted_id = delete_revision(
+            db,
+            user_id=current_user.id,
+            revision_id=revision_id,
+        )
+    except RevisionSchedulerError as exc:
+        raise HTTPException(status_code=exc.status_code, detail=exc.detail) from exc
+
+    return RevisionDeleteResponse(deleted=True, id=deleted_id)
+
+
 @router.post(
     "/{revision_id}/reschedule",
     response_model=RevisionResponse,
@@ -132,7 +213,7 @@ def reschedule_revision_route(
     current_user: User = Depends(get_current_user),
     db: Session = Depends(get_db),
 ) -> RevisionResponse:
-    """Update an owned revision's recommended_date and prevent duplicate active revisions."""
+    """Update an owned revision's recommended_date without altering other scheduled revisions."""
     resolved_lang = _normalize_language_param(language)
     try:
         view = reschedule_revision(
