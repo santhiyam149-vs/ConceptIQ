@@ -748,7 +748,7 @@ document.addEventListener('DOMContentLoaded', async () => {
                       <div>
                         <div style="display:flex; justify-content:space-between; align-items:flex-start; gap:8px; flex-wrap:wrap; margin-bottom:8px;">
                           <span class="badge ${vis.badgeCls}">${escapeHtml(vis.label)}</span>
-                          <span class="text-xs" style="font-weight:700; color:${vis.color};">${pct !== null ? `${pct}%` : escapeHtml(t('status_not_tested'))}</span>
+                          ${pct !== null ? `<span class="text-xs" style="font-weight:700; color:${vis.color};">${pct}%</span>` : ''}
                         </div>
                         <h3 style="font-size:15.5px; color:#173D35; margin-bottom:4px;">${escapeHtml(tItem.name)}</h3>
                         <div class="text-xs muted" style="margin-bottom:8px;">
@@ -865,7 +865,7 @@ document.addEventListener('DOMContentLoaded', async () => {
     const matTitle = getMaterialTitle(topic);
     const scoreText = typeof topic.mastery_score === 'number'
       ? `${Math.round(topic.mastery_score)}%`
-      : t('status_not_tested');
+      : '';
     const payload = window.ConceptIQDiagrams.normalizeDiagramPayload(topic, t);
     const activeNode = selectedNodeId
       ? payload.nodes.find((n) => String(n.id) === String(selectedNodeId))
@@ -962,7 +962,7 @@ document.addEventListener('DOMContentLoaded', async () => {
         <div>
           <div style="display:flex; gap:8px; align-items:center; flex-wrap:wrap; margin-bottom:8px;">
             <span class="badge ${vis.badgeCls}">${escapeHtml(vis.label)}</span>
-            <span class="badge badge-neutral">${escapeHtml(scoreText)}</span>
+            ${scoreText ? `<span class="badge badge-neutral">${escapeHtml(scoreText)}</span>` : ''}
           </div>
           <h3 style="font-size:19px; color:#173D35; margin-bottom:4px;">${escapeHtml(topic.name)}</h3>
           ${matTitle ? `<div class="text-xs muted">📚 ${escapeHtml(matTitle)}${topic.chapter_group ? ` • ${escapeHtml(topic.chapter_group)}` : ''}${topic.source_pages ? ` • ${escapeHtml(t('label_pages'))} ${escapeHtml(topic.source_pages)}` : ''}</div>` : ''}
